@@ -35,6 +35,7 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     tablesCounts: '',     // the counts of the last read of the tables page, to tell when they hold still
     tablesSince: 0,       // since when they have
     tablesLatched: false, // this page has shown its real list once (see tablesReady)
+    tablesContent: '',    // the cards as last read, to tell when the page has filled them in
     lastSig: '',
     lastGames: '',
     lastToasts: '[]',
@@ -640,8 +641,10 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
    * is still drawing it. Reloaded, the page shows its headings for about a second before the
    * cards: read then, the list looks empty while it is not. The page's own data says which
    * tables there are, so:
-   *  - a card drawn for every table in the data: ready (cards the data does not list do not
-   *    hold it back);
+   *  - a card drawn for every table in the data, and the cards read the same as half a second
+   *    before: ready (cards the data does not list do not hold it back). The page fills in a
+   *    card's lines a moment after drawing it (seen: the line under the progress bar), and a
+   *    list taken in between would make the cards jump once;
    *  - no tables in the data, none drawn, headings drawn and the page loaded: ready, and really
    *    empty;
    *  - tables in the data but none drawn: not ready (the shell keeps the list it has, and shows
@@ -663,8 +666,12 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     }
     const settled = document.readyState === 'complete' && now - state.tablesSince >= TABLES_SETTLE_MS &&
       (t.sections > 0 || t.cards > 0 || t.data >= 0);
+    // The cards as read now, against the read before (this runs once per tick).
+    const content = JSON.stringify(t.tables);
+    const steady = content === state.tablesContent;
+    state.tablesContent = content;
     let ready;
-    if (parsed > 0 && t.data > 0 && t.missing === 0) ready = true;
+    if (parsed > 0 && t.data > 0 && t.missing === 0 && (steady || state.tablesLatched)) ready = true;
     else if (parsed === 0 && t.data === 0 && t.sections > 0 && document.readyState === 'complete') ready = true;
     else if (parsed === 0 && t.data > 0 && !state.tablesLatched) ready = false;
     else if (parsed > 0 && state.tablesLatched) ready = true;
@@ -1453,6 +1460,7 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
         // Off the tables page (the site may change pages without loading a new document): a
         // return to it starts over.
         state.tablesCounts = '';
+        state.tablesContent = '';
         state.tablesLatched = false;
       }
       const tablesJson = JSON.stringify(tables);
