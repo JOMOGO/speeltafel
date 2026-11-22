@@ -32,7 +32,8 @@ enum class ActionTone { Primary, Secondary, Alert }
 
 /**
  * A button from the table's status bar that the shell shows natively. [glyph] is "undo" or
- * "redo" for the site's icon-only buttons, which carry no text of their own.
+ * "redo" for the site's icon-only buttons, which carry no text of their own. [help] marks the
+ * site's own controls for when another player is not playing: not part of the game.
  */
 data class BarAction(
     val id: String,
@@ -40,6 +41,7 @@ data class BarAction(
     val disabled: Boolean,
     val tone: ActionTone,
     val glyph: String,
+    val help: Boolean = false,
 )
 
 /**
@@ -56,7 +58,35 @@ data class StatusBar(
     /** Set while the site is processing a move. */
     val busy: String,
     val native: Boolean,
+    /** Where the "next table" control leads, as far as the bridge can tell. */
+    val nextKind: NextKind = NextKind.Unknown,
 ) {
+    /**
+     * True when the site offers a control that may lead to another table. One that only leads
+     * back to the list of tables is left out everywhere: the shell's back arrow does that already.
+     * When it cannot be told, the control is shown rather than a real next table hidden.
+     */
+    val offersNext: Boolean get() = next.isNotEmpty() && nextKind != NextKind.List
+
+    /**
+     * True when the bar holds nothing for the user to do: it is not their turn and every
+     * control in it is one of the site's help controls or "next table". The shell then folds the
+     * buttons away behind the status line. Buttons of the game itself are never folded away.
+     */
+    fun onlySiteHelp(myTurn: Boolean): Boolean =
+        !myTurn && busy.isEmpty() && actions.all { it.help } && (actions.isNotEmpty() || offersNext)
+
+    /**
+     * Where the site's "go to my next table" control goes. As an arrow at the right of the bar
+     * when the site gives it no text, and always while the bar is [folded], so it stays in reach
+     * after a move of the user's own (that is when the bar folds). Otherwise, labelled and
+     * unfolded, it is a button among the others.
+     */
+    fun nextAsArrow(folded: Boolean): Boolean = offersNext && (folded || nextLabel.isEmpty())
+
+    /** The labelled "next table" control is shown as a button among the bar's buttons. */
+    fun nextAsButton(folded: Boolean): Boolean = offersNext && nextLabel.isNotEmpty() && !folded
+
     companion object {
         val Empty = StatusBar("", emptyList(), "", "", "", native = false)
 
@@ -77,12 +107,70 @@ data class StatusBar(
                             else -> ActionTone.Primary
                         },
                         glyph = a?.optString("glyph").orEmpty(),
+                        help = a?.optBoolean("help") == true,
                     )
                 },
                 next = o.optString("next"),
                 nextLabel = o.optString("nextLabel"),
                 busy = o.optString("busy"),
                 native = o.optBoolean("native"),
+                nextKind = NextKind.fromBridge(o.optString("nextKind")),
+            )
+        }
+    }
+}
+
+/** Where the site's "next table" control leads: another table, only back to the list, or not known. */
+enum class NextKind {
+    Table, List, Unknown;
+
+    companion object {
+        /** Anything but the bridge's two known answers, a missing field included, is [Unknown]. */
+        fun fromBridge(value: String): NextKind = when (value) {
+            "table" -> Table
+            "list" -> List
+            else -> Unknown
+        }
+    }
+}
+
+/** Where the table's log is: the site's log window, or a column of the page (its desktop layout). */
+enum class LogMode { None, Window, Column }
+
+/**
+ * The table chat and the game log as the bridge found them, for the shell's Chat and Log
+ * buttons. Each button is only shown for what was found. [unread] is the site's count of new
+ * chat messages, 0 when it shows none.
+ */
+data class ChatState(
+    val chat: Boolean,
+    val chatOpen: Boolean,
+    val unread: Int,
+    val logMode: LogMode,
+    val logOpen: Boolean,
+) {
+    val log: Boolean get() = logMode != LogMode.None
+
+    /** The chat or the log is open (for a log column: scrolled into view). */
+    val anyOpen: Boolean get() = chatOpen || logOpen
+
+    companion object {
+        val None = ChatState(chat = false, chatOpen = false, unread = 0, logMode = LogMode.None, logOpen = false)
+
+        fun fromJson(o: JSONObject?): ChatState {
+            if (o == null) return None
+            val chat = o.optBoolean("chat")
+            val logMode = when (o.optString("logMode")) {
+                "window" -> LogMode.Window
+                "column" -> LogMode.Column
+                else -> LogMode.None
+            }
+            return ChatState(
+                chat = chat,
+                chatOpen = chat && o.optBoolean("chatOpen"),
+                unread = if (chat) o.optInt("unread").coerceAtLeast(0) else 0,
+                logMode = logMode,
+                logOpen = logMode != LogMode.None && o.optBoolean("logOpen"),
             )
         }
     }
@@ -109,6 +197,7 @@ data class GameState(
     val desktop: Boolean,
     /** False while the site still covers the table with its own loading screen. */
     val ready: Boolean,
+    val chat: ChatState = ChatState.None,
 ) {
     /** True when the page is in a layout the native table screen has a form for. */
     val supported: Boolean get() = mobile || desktop
@@ -149,12 +238,44 @@ data class GameState(
                 mobile = o.optBoolean("mobile"),
                 desktop = o.optBoolean("desktop"),
                 ready = o.optBoolean("ready", true),
+                chat = ChatState.fromJson(o.optJSONObject("chat")),
             )
         }
     }
 }
 
 data class TablePlayer(val name: String, val avatar: String)
+
+/** One choice of the game filter on the tables screen: a game's name and how many tables are of it. */
+data class GameCount(val game: String, val count: Int)
+
+/**
+ * The tables screen's filter by game, worked out from the tables shown. [options] has one entry
+ * per game, ordered by name, and is empty when there is nothing to choose between (fewer than
+ * two games). [selected] is the game in effect, "" for all. [shown] is the tables it lets
+ * through, in their own order.
+ */
+data class TableFilter(val options: List<GameCount>, val selected: String, val shown: List<TableItem>) {
+    companion object {
+        /**
+         * The filter for [tables] with [chosen] picked ("" for all). A table without a game name
+         * gets no choice of its own and shows only under all. A choice that is not among the
+         * options (its game has no tables any more, or there is no filter) falls back to all.
+         */
+        fun of(tables: List<TableItem>, chosen: String): TableFilter {
+            val counts = tables.map { it.game.trim() }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
+            val options = if (counts.size < 2) {
+                emptyList()
+            } else {
+                counts.map { (game, count) -> GameCount(game, count) }
+                    .sortedWith(compareBy<GameCount, String>(String.CASE_INSENSITIVE_ORDER) { it.game }.thenBy { it.game })
+            }
+            val selected = chosen.trim().takeIf { c -> options.any { it.game == c } }.orEmpty()
+            val shown = if (selected.isEmpty()) tables else tables.filter { it.game.trim() == selected }
+            return TableFilter(options, selected, shown)
+        }
+    }
+}
 
 /** One of the user's tables, as the site's "games in progress" page lists it. */
 data class TableItem(
@@ -228,6 +349,19 @@ data class GameInfo(
     val recent: Int,
     val lastPlayed: Boolean,
     private val boxStamp: String,
+    /** Every player count the game allows, as the catalogue lists them. */
+    val playerCounts: List<Int> = emptyList(),
+    val hasTutorial: Boolean = false,
+    /** The catalogue's default and advised number of players; 0 when it gives none. */
+    val defaultPlayers: Int = 0,
+    val advisedPlayers: Int = 0,
+    /** The catalogue's fields for real-time and turn-based play, as given; what they mean is not known yet. */
+    val realtime: String = "",
+    val turnBased: String = "",
+    /** The catalogue's weight, -1 when it gives none; its scale is not known yet. */
+    val weight: Double = -1.0,
+    /** The catalogue's tags, when they are numbers. */
+    val tags: List<Int> = emptyList(),
 ) {
     /** The box image as the site's own pages address it. */
     val boxUrl: String
@@ -252,9 +386,307 @@ data class GameInfo(
                         recent = g.optInt("r"),
                         lastPlayed = g.optInt("l") == 1,
                         boxStamp = g.optString("x"),
+                        playerCounts = g.optJSONArray("pn").ints(),
+                        hasTutorial = g.optInt("tu") == 1,
+                        defaultPlayers = g.optInt("dn"),
+                        advisedPlayers = g.optInt("pa"),
+                        realtime = g.optString("rt"),
+                        turnBased = g.optString("tb"),
+                        weight = g.optDouble("w", -1.0).takeUnless { it.isNaN() } ?: -1.0,
+                        tags = g.optJSONArray("tg").ints(),
                     )
                 )
             }
+        }
+
+        private fun org.json.JSONArray?.ints(): List<Int> = buildList {
+            if (this@ints == null) return@buildList
+            for (i in 0 until this@ints.length()) {
+                val v = this@ints.opt(i)
+                if (v is Number) add(v.toInt())
+            }
+        }
+    }
+}
+
+// ---- the site's page for one game, for the new-game screen (see readPanel in bridge.js) ----
+
+/** Which state the site's page for one game is in. Only [Initial] and [QuickPlay] have a native form. */
+enum class PanelStatus {
+    /** A game the user never played: banner and the buttons Learn and Play. */
+    Initial,
+
+    /** A game played before: the site's panel to start a new game. */
+    QuickPlay,
+
+    /** A state the bridge does not know; the page itself is shown. */
+    Other,
+
+    /** No status found on the panel. */
+    None;
+
+    companion object {
+        fun fromBridge(value: String): PanelStatus = when (value) {
+            "initial" -> Initial
+            "quick-play" -> QuickPlay
+            "" -> None
+            else -> Other
+        }
+    }
+}
+
+/**
+ * A button of the page (Learn, Play, Start). [native] (here and on the other parts) is true once a
+ * relayed tap on this part was seen to work on the real page; the new-game screen does not hide
+ * anything on it, it tries each part and checks the answer (see NewGame.kt).
+ */
+data class PanelButton(val label: String, val disabled: Boolean, val native: Boolean)
+
+/** One of the page's menus as it shows: its current value, and whether it is open through the shell. */
+data class PanelSelect(val label: String, val open: Boolean, val native: Boolean)
+
+data class PanelPlayers(
+    val label: String,
+    /** Seats taken and seats free, as the page shows them. */
+    val taken: Int,
+    val free: Int,
+    val open: Boolean,
+    val native: Boolean,
+)
+
+/**
+ * The speed bar: how many segments it has and which one the handle is on (-1 when that cannot be
+ * told), with the page's heading and duration when they could be found ("" otherwise). [any] is
+ * the page's switch beside it, null when not found.
+ */
+data class PanelSpeed(
+    val segments: Int,
+    val index: Int,
+    val label: String,
+    val duration: String,
+    val any: Boolean?,
+    val native: Boolean,
+    val anyNative: Boolean,
+)
+
+enum class OptionKind { Choice, Bool, Unknown }
+
+/**
+ * One of the game's options. [key] is the part's key for commands ("opt:<n>", by position on the
+ * page); with [label] it is what a command is checked against. [checked] is for a [OptionKind.Bool]
+ * and null when it cannot be told; [any] is the switch beside the option, null when not found.
+ */
+data class PanelOption(
+    val key: String,
+    val kind: OptionKind,
+    val group: String,
+    val label: String,
+    val description: String,
+    val checked: Boolean?,
+    val any: Boolean?,
+    val open: Boolean,
+    val native: Boolean,
+    val anyNative: Boolean,
+)
+
+/** The options block: folded open or not, whether its header holds more than the fold-out ([more]). */
+data class PanelOptions(val open: Boolean, val more: Boolean, val items: List<PanelOption>, val native: Boolean)
+
+/** A table waiting for players, keyed by position ("join:<n>"); its number stays in the page. */
+data class WaitingTable(val key: String, val lines: List<String>, val join: String)
+
+/** The waiting time and the tables waiting for players. [count] is the number the page gives, null when none. */
+data class PanelWaiting(
+    val title: String,
+    val toggle: String,
+    val count: Int?,
+    val open: Boolean,
+    val items: List<WaitingTable>,
+    val native: Boolean,
+)
+
+data class PanelMenuItem(val label: String, val selected: Boolean, val disabled: Boolean)
+
+/**
+ * A menu of the page the user opened through the shell. [found] is false while the bridge cannot
+ * find the list that opened; a pick goes by an item's position and its text both.
+ */
+data class PanelMenu(val part: String, val found: Boolean, val items: List<PanelMenuItem>, val native: Boolean) {
+    /** Position of the first item that reads [label] exactly, or -1. */
+    fun indexOf(label: String): Int = if (label.isEmpty()) -1 else items.indexOfFirst { it.label == label }
+}
+
+/**
+ * What the last command for the game page did: a code from the bridge ("pressed", "stale",
+ * "missing", "nothing", "unknown", "disabled", "busy", "scrolled", "failed"). After a press,
+ * [changed] says whether the page went anywhere within a few seconds; null until then.
+ */
+data class PanelResult(
+    val command: String,
+    val part: String,
+    val outcome: String,
+    val changed: Boolean?,
+    /** The shell's number for the command this answers; -1 when the command carried none. */
+    val seq: Int = -1,
+)
+
+/**
+ * The site's page for one game, as the bridge read it. A part is null when it is not on the page.
+ */
+data class GamePanel(
+    val game: String,
+    val status: PanelStatus,
+    /** False when the panel or its row of buttons is missing, or the state is not known. */
+    val native: Boolean,
+    val tags: List<String>,
+    /** Whether the page's favourite button was found; whether it is on is not known yet. */
+    val favorite: Boolean,
+    val favoriteNative: Boolean,
+    val learn: PanelButton?,
+    val play: PanelButton?,
+    val start: PanelButton?,
+    val kind: PanelSelect?,
+    val mode: PanelSelect?,
+    val players: PanelPlayers?,
+    val speed: PanelSpeed?,
+    val options: PanelOptions?,
+    val waiting: PanelWaiting?,
+    val menu: PanelMenu?,
+    val last: PanelResult?,
+) {
+    /** True when the shell can draw its own screen for the page at all. */
+    val usable: Boolean get() = native && (status == PanelStatus.Initial || status == PanelStatus.QuickPlay)
+
+    companion object {
+        fun fromJson(o: JSONObject?): GamePanel? {
+            if (o == null) return null
+            val tags = o.optJSONArray("tags")
+            return GamePanel(
+                game = o.optString("game"),
+                status = PanelStatus.fromBridge(o.optString("status")),
+                native = o.optBoolean("native"),
+                tags = List(tags?.length() ?: 0) { tags!!.optString(it) }.filter { it.isNotEmpty() },
+                favorite = o.optJSONObject("favorite") != null,
+                favoriteNative = o.optJSONObject("favorite")?.optBoolean("native") == true,
+                learn = button(o.optJSONObject("learn")),
+                play = button(o.optJSONObject("play")),
+                start = button(o.optJSONObject("start")),
+                kind = select(o.optJSONObject("kind")),
+                mode = select(o.optJSONObject("mode")),
+                players = o.optJSONObject("players")?.let {
+                    PanelPlayers(
+                        label = it.optString("label"),
+                        taken = it.optInt("taken").coerceAtLeast(0),
+                        free = it.optInt("free").coerceAtLeast(0),
+                        open = it.optBoolean("open"),
+                        native = it.optBoolean("native"),
+                    )
+                },
+                speed = o.optJSONObject("speed")?.let {
+                    val segments = it.optInt("segments").coerceAtLeast(0)
+                    PanelSpeed(
+                        segments = segments,
+                        index = it.optInt("index", -1).takeIf { i -> i in 0 until segments } ?: -1,
+                        label = it.optString("label"),
+                        duration = it.optString("duration"),
+                        any = it.optBool("any"),
+                        native = it.optBoolean("native"),
+                        anyNative = it.optBoolean("anyNative"),
+                    )
+                },
+                options = o.optJSONObject("options")?.let { opts ->
+                    val items = opts.optJSONArray("items")
+                    PanelOptions(
+                        open = opts.optBoolean("open"),
+                        more = opts.optBoolean("more"),
+                        items = buildList {
+                            for (i in 0 until (items?.length() ?: 0)) {
+                                val opt = items!!.optJSONObject(i) ?: continue
+                                val kind = when (opt.optString("kind")) {
+                                    "choice" -> OptionKind.Choice
+                                    "bool" -> OptionKind.Bool
+                                    else -> OptionKind.Unknown
+                                }
+                                add(
+                                    PanelOption(
+                                        key = opt.optString("key"),
+                                        kind = kind,
+                                        group = opt.optString("group"),
+                                        label = opt.optString("label"),
+                                        description = opt.optString("description"),
+                                        checked = if (kind == OptionKind.Bool) opt.optBool("checked") else null,
+                                        any = opt.optBool("any"),
+                                        open = opt.optBoolean("open"),
+                                        native = opt.optBoolean("native"),
+                                        anyNative = opt.optBoolean("anyNative"),
+                                    )
+                                )
+                            }
+                        },
+                        native = opts.optBoolean("native"),
+                    )
+                },
+                waiting = o.optJSONObject("waiting")?.let { w ->
+                    val items = w.optJSONArray("items")
+                    PanelWaiting(
+                        title = w.optString("title"),
+                        toggle = w.optString("toggle"),
+                        count = w.optIntOrNull("count"),
+                        open = w.optBoolean("open"),
+                        items = buildList {
+                            for (i in 0 until (items?.length() ?: 0)) {
+                                val t = items!!.optJSONObject(i) ?: continue
+                                val lines = t.optJSONArray("lines")
+                                add(
+                                    WaitingTable(
+                                        key = t.optString("key"),
+                                        lines = List(lines?.length() ?: 0) { lines!!.optString(it) },
+                                        join = t.optString("join"),
+                                    )
+                                )
+                            }
+                        },
+                        native = w.optBoolean("native"),
+                    )
+                },
+                menu = o.optJSONObject("menu")?.let { m ->
+                    val items = m.optJSONArray("items")
+                    PanelMenu(
+                        part = m.optString("part"),
+                        found = m.optBoolean("found"),
+                        items = buildList {
+                            for (i in 0 until (items?.length() ?: 0)) {
+                                val item = items!!.optJSONObject(i) ?: continue
+                                add(PanelMenuItem(item.optString("label"), item.optBoolean("selected"), item.optBoolean("disabled")))
+                            }
+                        },
+                        native = m.optBoolean("native"),
+                    )
+                },
+                last = o.optJSONObject("last")?.let {
+                    PanelResult(
+                        it.optString("command"), it.optString("part"), it.optString("outcome"), it.optBool("changed"),
+                        seq = (it.opt("seq") as? Number)?.toInt() ?: -1,
+                    )
+                },
+            )
+        }
+
+        private fun button(o: JSONObject?): PanelButton? =
+            o?.let { PanelButton(it.optString("label"), it.optBoolean("disabled"), it.optBoolean("native")) }
+
+        private fun select(o: JSONObject?): PanelSelect? =
+            o?.let { PanelSelect(it.optString("label"), it.optBoolean("open"), it.optBoolean("native")) }
+
+        /** A true or false the bridge may also send as null for "cannot be told". */
+        private fun JSONObject.optBool(key: String): Boolean? = when (val v = opt(key)) {
+            is Boolean -> v
+            else -> null
+        }
+
+        private fun JSONObject.optIntOrNull(key: String): Int? = when (val v = opt(key)) {
+            is Number -> v.toInt().takeIf { it >= 0 }
+            else -> null
         }
     }
 }
@@ -339,6 +771,9 @@ class ShellState {
     /** The site's own pop-up messages showing in the page right now. */
     var toasts by mutableStateOf<List<SiteToast>>(emptyList())
 
+    /** The site's page for one game as the bridge reads it; null on any other page. */
+    var panel by mutableStateOf<GamePanel?>(null)
+
     /** The sign-in window, while one is open. */
     var signInWindow by mutableStateOf<SignInWindow?>(null)
 
@@ -386,5 +821,6 @@ class ShellState {
         game = null
         tablesFresh = false
         toasts = emptyList()
+        panel = null
     }
 }

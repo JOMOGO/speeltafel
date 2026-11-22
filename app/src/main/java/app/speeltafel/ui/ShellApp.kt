@@ -3,12 +3,15 @@ package app.speeltafel.ui
 import android.Manifest
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
+import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,14 +44,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -95,12 +94,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -118,8 +118,20 @@ import app.speeltafel.Auth
 import app.speeltafel.BarAction
 import app.speeltafel.Browser
 import app.speeltafel.BuildConfig
+import app.speeltafel.Language
+import app.speeltafel.LogMode
+import app.speeltafel.NewGameFlow
+import app.speeltafel.NewGameView
 import app.speeltafel.PageError
 import app.speeltafel.PageKind
+import app.speeltafel.PanelAction
+import app.speeltafel.PanelCommand
+import app.speeltafel.PanelView
+import app.speeltafel.Verdict
+import app.speeltafel.judge
+import app.speeltafel.panelView
+import app.speeltafel.partLabel
+import app.speeltafel.partValue
 import app.speeltafel.R
 import app.speeltafel.ShellState
 import app.speeltafel.SignInWindow
@@ -140,12 +152,12 @@ private enum class Tab(val label: Int, val icon: ImageVector) {
     Games(R.string.nav_play, Icons.Filled.PlayArrow),
 }
 
-/** Width of the table's side column: enough for the status text and its buttons. */
-private val SIDE_PANEL = 280.dp
-private val SIDE_PANEL_ROOMY = 340.dp
-
+/**
+ * [language] is the language the app's own texts are in; [onLanguage] switches to another, which
+ * rebuilds the activity.
+ */
 @Composable
-fun ShellApp(browser: Browser, alerts: TurnAlerts) {
+fun ShellApp(browser: Browser, alerts: TurnAlerts, language: Language, onLanguage: (Language) -> Unit) {
     val state = browser.state
     SpeeltafelTheme {
         val view = LocalView.current
@@ -176,6 +188,7 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         var showMore by remember { mutableStateOf(false) }
         var showDiagnostics by remember { mutableStateOf(false) }
+        var chooseLanguage by remember { mutableStateOf(false) }
 
         val path = remember(state.url) { Uri.parse(state.url).path.orEmpty() }
         // There is no address bar, so the shell says so whenever the page is not the game site
@@ -187,6 +200,14 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
         val gameUi = onTable && !state.originalView
 
         var tab by rememberSaveable { mutableStateOf(Tab.Tables) }
+        // The games screen's search, filter and scroll position, kept here so they are still
+        // there when the user comes back from a game.
+        var gamesQuery by rememberSaveable { mutableStateOf("") }
+        var gamesFilter by rememberSaveable { mutableStateOf(GameFilter.All) }
+        val gamesGrid = rememberLazyGridState()
+        // The game the table list is filtered on ("" for all). Kept here, not in the list's
+        // screen, so it outlasts opening a table and turning the screen.
+        var tableGameFilter by rememberSaveable { mutableStateOf("") }
         // True while the page itself is the screen: a page that has no native screen, which the
         // user went to from one (a game's own page, the site's start page).
         var webPage by remember { mutableStateOf(false) }
@@ -232,10 +253,51 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
         val tableCover = tablePath && outsideHost == null && !state.originalView && state.auth != Auth.Out &&
             state.error == null && !coverExpired && state.game?.ready != true
 
+        // The new-game screen: the game the user opened from the games screen ("" for none), and
+        // the screen's own state for the page that is open (see NewGame.kt).
+        var newGameFor by rememberSaveable { mutableStateOf("") }
+        var flow by remember { mutableStateOf(NewGameFlow()) }
+        // The screen's scroll position, per game: still there after a look at the page.
+        val newGameScroll = remember(newGameFor) { ScrollState(0) }
+        // Numbers the commands to the page, so an answer is matched to its own command.
+        var commandSeq by remember { mutableIntStateOf((SystemClock.uptimeMillis() % 1_000_000).toInt()) }
+        val onGamePanel = path.startsWith("/gamepanel")
+        val newGameActive = newGameFor.isNotEmpty() && onGamePanel && !state.originalView &&
+            state.auth != Auth.Out && outsideHost == null && state.error == null
+        // The page gets a few seconds after it has loaded to show a state the screen knows;
+        // after that, or after a longer wait while it keeps loading, it is shown as it is.
+        // The address without a "#...": following a link to "#" (Start is one) is not a new page.
+        val pageKey = state.url.substringBefore('#')
+        LaunchedEffect(pageKey, newGameFor) { flow = NewGameFlow() }
+        // The wait runs only while the page has nothing usable, and starts again whenever that
+        // happens anew (a refresh, a re-render), so a page that was readable is not given up on.
+        val panelUsable = state.panel?.let { it.usable && it.game == newGameFor } == true
+        var panelWaitedOut by remember { mutableStateOf(false) }
+        LaunchedEffect(pageKey, newGameFor, panelUsable, state.loading) {
+            panelWaitedOut = false
+            if (newGameFor.isNotEmpty() && !panelUsable) {
+                delay(if (state.loading) 20_000 else 5_000)
+                panelWaitedOut = true
+            }
+        }
+        val gamePageView = if (newGameActive) panelView(state.panel, newGameFor, panelWaitedOut) else null
+        // The app's own screen, or the page on one part of it (or for reference) under a slim bar.
+        val showNewGame = gamePageView != null && gamePageView != PanelView.Page && flow.view == NewGameView.Overview
+        val showPageBar = gamePageView != null && gamePageView != PanelView.Page && flow.view != NewGameView.Overview
+        val newGameLayout = showNewGame || showPageBar
+        // Leaving the game's page (by a link in it, or after Start): to a table the table screen
+        // takes over; anywhere else the page is shown as it is.
+        LaunchedEffect(onGamePanel) {
+            if (!onGamePanel && newGameFor.isNotEmpty()) {
+                newGameFor = ""
+                if (state.url.isNotEmpty() && !tablePath && !onTablesPage) webPage = true
+            }
+        }
+
         // The app's own screens show to a signed-in user on the site's pages; a table, a page
         // the user asked for, the login pages and anything outside the site show as they are.
         val nativeSite = !state.originalView && state.auth != Auth.Out && outsideHost == null &&
-            state.error == null && !onTable && !tablePath && !webPage && !peekWeb
+            state.error == null && !onTable && !tablePath && !webPage && !peekWeb && !newGameActive
         val showTables = nativeSite && tab == Tab.Tables && onTablesPage && !tablesUnreadable
         val showGames = nativeSite && tab == Tab.Games
         // Whenever the site lands on its table list, the app's own list takes over again.
@@ -248,7 +310,7 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
         // Where the page itself is the screen, the page being left stays in the WebView until
         // the new one arrives. Cover that, until the new page reports in or has finished loading.
         val pageCover = !state.originalView && state.auth != Auth.Out && outsideHost == null &&
-            state.error == null && !tableCover && !showTables && !showGames &&
+            state.error == null && !tableCover && !showTables && !showGames && !showNewGame &&
             state.loading && state.pageKind == PageKind.Unknown
 
         // What the page is asked to show under the native table bars. Reset on leaving the table.
@@ -269,6 +331,7 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
             tab = target
             webPage = false
             peekWeb = false
+            newGameFor = ""
             when {
                 // Without the app's own screens (original view, or not signed in) a tab is a
                 // link to the site's page for it.
@@ -283,8 +346,24 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
         val leaveTable = {
             tab = Tab.Tables
             webPage = false
+            newGameFor = ""
             opening = null
             browser.load(Site.TABLES)
+        }
+        // The site's chat and log windows: their state is the page's own (the user can also
+        // close them inside the page), so it is read from the bridge's report, never kept here.
+        val chat = if (gameUi) state.game?.chat else null
+        val toggleChat = { chat?.let { browser.showChat(log = false, open = !it.chatOpen) }; Unit }
+        val toggleLog = { chat?.let { browser.showChat(log = true, open = !it.logOpen) }; Unit }
+        val onTableBack = {
+            when {
+                chat?.chatOpen == true -> browser.showChat(log = false, open = false)
+                // Only the log window: in the site's desktop layout the log is part of the page,
+                // and the page can be scrolled there by hand too.
+                chat?.logOpen == true && chat.logMode == LogMode.Window -> browser.showChat(log = true, open = false)
+                panelsOpen -> setPanels(false)
+                else -> leaveTable()
+            }
         }
 
         // Back, least specific first; a handler registered later wins.
@@ -296,8 +375,91 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
         BackHandler(enabled = webPage && !onTable && !state.originalView) { selectTab(tab) }
         // 3. From the games screen: back to the start screen.
         BackHandler(enabled = showGames) { selectTab(Tab.Tables) }
-        // 4. On a table: first from the player panels to the board, then leave the table.
-        BackHandler(enabled = gameUi || tableCover) { if (panelsOpen) setPanels(false) else leaveTable() }
+        // 3b. On a game's page: from the page shown for one part back to the overview, from the
+        // overview (or the page shown as it is) back to the games.
+        BackHandler(enabled = newGameActive) {
+            if (showPageBar) flow = flow.overview() else selectTab(Tab.Games)
+        }
+
+        // The new-game screen's commands. Each is sent only from the user's own tap, one at a
+        // time, and judged from the bridge's next reports (see NewGame.kt): a part that does not
+        // answer is shown on the page and is left to the page from then on.
+        val favoriteNow = { state.games.firstOrNull { it.name == newGameFor }?.favorite }
+        val sendPanel = { action: PanelAction, part: String, selectedAlready: Boolean, fire: (Int) -> Unit ->
+            if (!flow.busy) {
+                commandSeq += 1
+                val seq = commandSeq
+                flow = flow.send(PanelCommand(seq, action, part, partValue(state.panel, part, favoriteNow()), selectedAlready))
+                fire(seq)
+            }
+        }
+        val revealPart = { part: String ->
+            commandSeq += 1
+            browser.panelReveal(commandSeq, part)
+        }
+        val newGameActions = NewGameActions(
+            openMenu = { part ->
+                val label = partLabel(state.panel, part)
+                sendPanel(PanelAction.OpenMenu, part, false) { browser.panelMenu(it, part, label, open = true) }
+            },
+            closeMenu = { part ->
+                flow = flow.copy(sheet = null)
+                val label = partLabel(state.panel, part)
+                sendPanel(PanelAction.CloseMenu, part, false) { browser.panelMenu(it, part, label, open = false) }
+            },
+            pick = { part, index, item, selected ->
+                val label = partLabel(state.panel, part)
+                sendPanel(PanelAction.Pick, part, selected) { browser.panelPick(it, part, label, index, item) }
+            },
+            toggle = { part, on ->
+                val label = partLabel(state.panel, part.removeSuffix(":any"))
+                sendPanel(PanelAction.Toggle, part, false) { browser.panelToggle(it, part, label, on) }
+            },
+            speed = { to ->
+                state.panel?.speed?.let { s ->
+                    sendPanel(PanelAction.Speed, "speed", false) { browser.panelSpeed(it, s.segments, s.index, to) }
+                }
+            },
+            section = { part, open ->
+                sendPanel(PanelAction.Section, part, false) { browser.panelSection(it, part, open) }
+            },
+            press = { part, label ->
+                sendPanel(PanelAction.Press, part, false) { browser.panelPress(it, part, label) }
+            },
+            reveal = { part ->
+                flow = flow.reveal(part)
+                revealPart(part)
+            },
+            about = {
+                flow = flow.about()
+                revealPart("info")
+            },
+        )
+        // Judging the command on its way, from the reports as they come in.
+        val pendingCommand = flow.pending
+        LaunchedEffect(pendingCommand) {
+            val cmd = pendingCommand ?: return@LaunchedEffect
+            val sent = SystemClock.uptimeMillis()
+            while (true) {
+                val panel = state.panel
+                val verdict = judge(cmd, panel, partValue(panel, cmd.part, favoriteNow()), SystemClock.uptimeMillis() - sent)
+                if (verdict != Verdict.Waiting) {
+                    if (BuildConfig.DEBUG) Log.d("Speeltafel", "new game: ${cmd.action} -> $verdict")
+                    flow = flow.judged(cmd, verdict)
+                    if (verdict == Verdict.Reveal) revealPart(cmd.part)
+                    break
+                }
+                delay(150)
+            }
+        }
+        // A menu the page closed by itself takes the app's list with it.
+        val menuPart = state.panel?.menu?.part
+        LaunchedEffect(flow.sheet, menuPart, flow.busy) {
+            if (flow.sheet != null && !flow.busy && menuPart != flow.sheet) flow = flow.copy(sheet = null)
+        }
+        // 4. On a table: first close the site's chat or log, then from the player panels to the
+        // board, then leave the table.
+        BackHandler(enabled = gameUi || tableCover) { onTableBack() }
         // 5. In the sign-in window: back within it, then out of it.
         BackHandler(enabled = state.signInWindow != null) {
             val window = state.signInWindow?.webView
@@ -322,7 +484,6 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
         val gameTitle = remember(state.title, state.game?.gameName, opening) {
             Site.gameFromTitle(state.title).ifEmpty { opening?.game.orEmpty() }.ifEmpty { state.game?.gameName.orEmpty() }
         }
-        val onTableBack = { if (panelsOpen) setPanels(false) else leaveTable() }
         val onAction = { action: BarAction -> browser.pressAction(action.id, action.label) }
         val onNextTable = { state.game?.bar?.let { browser.pressAction(it.next, it.nextLabel) }; Unit }
 
@@ -333,31 +494,44 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .imePadding()
             ) {
-                // Chosen by the room there is, not by orientation. With little height (a phone on
-                // its side) or a lot of width (a tablet), the tabs become a rail at the side, and a
-                // table's controls a column beside the board instead of bars above and below it.
-                val wide = maxHeight < 500.dp || maxWidth >= 840.dp
+                // Chosen by the room there is, not by orientation. With a lot of width (a phone on
+                // its side, a tablet) the tabs become a rail at the side.
                 val rail = maxWidth >= 600.dp
                 val tableLayout = gameUi || tableCover
-                val sideTable = tableLayout && wide
+                // With little height (a phone on its side) a table gets one bar on top and the
+                // board all the height below it; otherwise a bar above and one below.
+                val oneBar = maxHeight < 500.dp
                 // The tabs lead to the app's own screens, which exist only for a signed-in user
                 // on the site: on the login pages and at a sign-in provider they would only
                 // lead away from what the user is doing.
                 val showNav = state.auth != Auth.Out && outsideHost == null
-                // A phone on its side has little width to spare for the column; a tablet has plenty.
-                val pageWidth = maxWidth - if (maxWidth >= 1100.dp) SIDE_PANEL_ROOMY else SIDE_PANEL
                 val bar = state.game?.bar
 
                 Column(Modifier.fillMaxSize()) {
                     when {
-                        gameUi && !sideTable -> GameTopBar(
+                        gameUi && oneBar -> GameWideBar(
                             game = state.game,
                             gameTitle = gameTitle,
                             panelsOpen = panelsOpen,
                             onBack = onTableBack,
                             onTogglePanels = { setPanels(!panelsOpen) },
+                            onChat = toggleChat,
+                            onLog = toggleLog,
+                            onMore = { showMore = true },
+                            onAction = onAction,
+                            onNextTable = onNextTable,
+                        )
+                        gameUi -> GameTopBar(
+                            game = state.game,
+                            gameTitle = gameTitle,
+                            panelsOpen = panelsOpen,
+                            onBack = onTableBack,
+                            onTogglePanels = { setPanels(!panelsOpen) },
+                            onChat = toggleChat,
+                            onLog = toggleLog,
                             onMore = { showMore = true },
                         )
+                        showPageBar -> PageBackBar(onBack = { flow = flow.overview() })
                         outsideHost != null -> OutsideBar(
                             host = outsideHost,
                             onClose = { browser.load(Site.HOME + "account") },
@@ -366,13 +540,10 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                     }
 
                     Row(Modifier.weight(1f).fillMaxWidth()) {
-                        if (rail && !tableLayout && showNav) {
+                        if (rail && !tableLayout && !newGameLayout && showNav) {
                             SideNav(tab = tab, onSelect = selectTab, onMore = { showMore = true })
                         }
-                        Box(
-                            if (sideTable) Modifier.width(pageWidth).fillMaxHeight()
-                            else Modifier.weight(1f).fillMaxHeight()
-                        ) {
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
                             // The WebView stays attached and running under any native screen: it
                             // is the data source, and the page must keep receiving live updates.
                             AndroidView(
@@ -385,10 +556,29 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                             if (showGames) {
                                 GamesScreen(
                                     games = state.games,
+                                    query = gamesQuery,
+                                    onQuery = { gamesQuery = it },
+                                    filter = gamesFilter,
+                                    onFilter = { gamesFilter = it },
+                                    grid = gamesGrid,
                                     onOpen = {
-                                        webPage = true
+                                        newGameFor = it.name
+                                        flow = NewGameFlow()
                                         browser.load(Site.gamePage(it.name))
                                     },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            if (showNewGame) {
+                                NewGameScreen(
+                                    game = state.games.firstOrNull { it.name == newGameFor },
+                                    panel = state.panel?.takeIf { it.game == newGameFor },
+                                    flow = flow,
+                                    wide = rail || oneBar,
+                                    scroll = newGameScroll,
+                                    onBack = { selectTab(Tab.Games) },
+                                    onMore = { showMore = true },
+                                    actions = newGameActions,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -396,6 +586,8 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                                 TablesScreen(
                                     tables = state.tables,
                                     refreshing = !state.tablesFresh,
+                                    gameFilter = tableGameFilter,
+                                    onGameFilter = { tableGameFilter = it },
                                     onOpen = {
                                         opening = it
                                         browser.openTable(it)
@@ -480,7 +672,7 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                                 }
                             }
                             // Page progress only where the page itself is what the user looks at.
-                            if (state.loading && !showTables && !showGames && !pageCover) {
+                            if (state.loading && !showTables && !showGames && !showNewGame && !pageCover) {
                                 LinearProgressIndicator(
                                     progress = { state.progress / 100f },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),
@@ -488,28 +680,20 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                             }
                             state.error?.let { ErrorPane(it, onRetry = browser::reload) }
                         }
-                        if (sideTable) {
-                            GameSidePanel(
-                                game = state.game,
-                                gameTitle = gameTitle,
-                                panelsOpen = panelsOpen,
-                                onBack = onTableBack,
-                                onTogglePanels = { setPanels(!panelsOpen) },
-                                onMore = { showMore = true },
-                                onAction = onAction,
-                                onNextTable = onNextTable,
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                            )
-                        }
                     }
 
                     when {
                         imeVisible -> Unit
                         // Native status bar, when the site's bar is plain text and buttons.
                         // Otherwise the page shows its own bar and only the system bar gets room.
-                        gameUi && !sideTable && state.game?.supported == true && bar != null && bar.native ->
-                            GameActionBar(bar = bar, onAction = onAction, onNextTable = onNextTable)
-                        tableLayout || rail || !showNav ->
+                        gameUi && !oneBar && state.game?.supported == true && bar != null && bar.native ->
+                            GameActionBar(
+                                bar = bar,
+                                myTurn = state.game?.myTurn == true,
+                                onAction = onAction,
+                                onNextTable = onNextTable,
+                            )
+                        tableLayout || newGameLayout || rail || !showNav ->
                             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                         else -> BottomNav(tab = tab, onSelect = selectTab, onMore = { showMore = true })
                     }
@@ -542,6 +726,7 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                 onSiteHome = {
                     showMore = false
                     webPage = true
+                    newGameFor = ""
                     browser.load(Site.HOME)
                 },
                 onDismiss = { showMore = false },
@@ -559,10 +744,25 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts) {
                     alerts.openBackgroundNotificationSettings()
                 },
                 onOriginalChange = browser::setOriginalView,
+                language = language,
+                onLanguage = {
+                    showMore = false
+                    chooseLanguage = true
+                },
                 onDiagnostics = {
                     showMore = false
                     showDiagnostics = true
                 },
+            )
+        }
+        if (chooseLanguage) {
+            LanguageDialog(
+                current = language,
+                onChoose = {
+                    chooseLanguage = false
+                    onLanguage(it)
+                },
+                onDismiss = { chooseLanguage = false },
             )
         }
         if (chooseWay) {
@@ -802,29 +1002,100 @@ private fun AlertWayDialog(
     }
 }
 
+/**
+ * The choice of language for the app's own texts, in the same form as the choice of way above.
+ * Each language is offered under its own name. A tap switches at once.
+ */
+@Composable
+private fun LanguageDialog(current: Language, onChoose: (Language) -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } } // a tap beside the dialog closes it
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.widthIn(max = 520.dp).pointerInput(Unit) { detectTapGestures { } },
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shadowElevation = 6.dp,
+            ) {
+                Column(Modifier.padding(top = 24.dp, bottom = 8.dp)) {
+                    Text(
+                        stringResource(R.string.language_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.language_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        for (option in Language.entries) {
+                            WayOption(
+                                selected = option == current,
+                                title = stringResource(languageName(option)),
+                                body = null,
+                                onClick = { if (option == current) onDismiss() else onChoose(option) },
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A language's name in that language itself, the same whichever language the app is in. */
+private fun languageName(language: Language): Int = when (language) {
+    Language.English -> R.string.language_english
+    Language.Dutch -> R.string.language_dutch
+}
+
 /** One of the ways to choose from; [settings] are shown under its text while it is the selected one. */
 @Composable
 private fun WayOption(
     selected: Boolean,
     title: String,
-    body: String,
+    body: String?,
     onClick: () -> Unit,
     settings: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.primaryContainer else scheme.surface,
         border = BorderStroke(1.dp, if (selected) scheme.primary else scheme.outlineVariant),
     ) {
-        Row(Modifier.padding(12.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = if (body == null) Alignment.CenterVertically else Alignment.Top) {
             RadioButton(selected = selected, onClick = null)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Text(body, style = MaterialTheme.typography.bodySmall)
+                if (body != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(body, style = MaterialTheme.typography.bodySmall)
+                }
                 if (selected && settings != null) {
                     Spacer(Modifier.height(10.dp))
                     settings()
@@ -834,11 +1105,11 @@ private fun WayOption(
     }
 }
 
-/** "30 min", "2 uur": how an interval of the background check is named. */
+/** "30 min", "1 hour": how an interval of the background check is named. */
 @Composable
 private fun intervalLabel(minutes: Int): String =
     if (minutes < 60) stringResource(R.string.interval_minutes, minutes)
-    else stringResource(R.string.interval_hours, minutes / 60)
+    else pluralStringResource(R.plurals.interval_hours, minutes / 60, minutes / 60)
 
 /** A one-line notice at the bottom with a single action. */
 @Composable
@@ -958,6 +1229,8 @@ private fun MoreSheet(
     onChooseWay: () -> Unit,
     onHideActiveNotice: () -> Unit,
     onOriginalChange: (Boolean) -> Unit,
+    language: Language,
+    onLanguage: () -> Unit,
     onDiagnostics: () -> Unit,
 ) {
     // Opened at full height and scrollable: on a phone on its side the rows do not all fit.
@@ -1050,6 +1323,12 @@ private fun MoreSheet(
                 modifier = Modifier.clickable { onOriginalChange(!state.originalView) },
             )
             ListItem(
+                headlineContent = { Text(stringResource(R.string.language)) },
+                supportingContent = { Text(stringResource(languageName(language))) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_language), contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onLanguage),
+            )
+            ListItem(
                 headlineContent = { Text(stringResource(R.string.action_diagnostics)) },
                 supportingContent = {
                     Text(stringResource(if (state.bridgeAlive) R.string.bridge_on else R.string.bridge_off))
@@ -1067,17 +1346,31 @@ private fun MoreSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DiagnosticsDialog(state: ShellState, onMeasure: () -> Unit, onDismiss: () -> Unit) {
+private fun DiagnosticsDialog(
+    state: ShellState,
+    onMeasure: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val clipboard = LocalClipboardManager.current
     LaunchedEffect(Unit) { onMeasure() }
+    // The captions follow the app's language; the values (states, the bridge's own report and
+    // the logged lines below) are code-level text and stay as they are.
+    val captionBridge = stringResource(R.string.diag_bridge, state.bridgeAlive.toString(), state.pageKind.toString())
+    val captionHostsIn = stringResource(R.string.diag_hosts_in_app, state.hostsInApp.joinToString())
+    val captionHostsOut = stringResource(R.string.diag_hosts_external, state.hostsExternal.joinToString())
+    val captionAlerts = stringResource(
+        R.string.diag_alerts, state.turnAlerts.toString(), state.alertMode.toString(), state.alertsBlocked.toString(),
+    )
+    val captionLastCheck = stringResource(R.string.diag_last_check, state.lastCheck.ifEmpty { stringResource(R.string.diag_none) })
+    val captionSignals = stringResource(R.string.diag_signals)
     val report = buildString {
         appendLine("app ${BuildConfig.VERSION_NAME}")
-        appendLine("bridge: ${state.bridgeAlive}  kind: ${state.pageKind}")
-        appendLine("hosts in app: ${state.hostsInApp.joinToString()}")
-        appendLine("hosts sent to browser: ${state.hostsExternal.joinToString()}")
-        appendLine("turn alerts: ${state.turnAlerts}  way: ${state.alertMode}  blocked: ${state.alertsBlocked}")
-        appendLine("last background check: ${state.lastCheck.ifEmpty { "none" }}")
-        appendLine("turn signals (states and counts only):")
+        appendLine(captionBridge)
+        appendLine(captionHostsIn)
+        appendLine(captionHostsOut)
+        appendLine(captionAlerts)
+        appendLine(captionLastCheck)
+        appendLine(captionSignals)
         for (line in state.turnSignals) appendLine("  $line")
         appendLine()
         append(state.probe ?: stringResource(R.string.measuring))
@@ -1100,20 +1393,21 @@ private fun DiagnosticsDialog(state: ShellState, onMeasure: () -> Unit, onDismis
                 )
             },
         ) { padding: PaddingValues ->
-            SelectionContainer(
+            Column(
                 Modifier
                     .padding(padding)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
             ) {
-                Text(
-                    report,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    lineHeight = 14.sp,
-                    modifier = Modifier.padding(12.dp),
-                )
+                SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
+                    Text(
+                        report,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
             }
         }
     }

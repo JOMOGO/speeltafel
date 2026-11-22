@@ -1,0 +1,161 @@
+<resources>
+    <string name="app_name">Speeltafel</string>
+
+    <string name="nav_play">Spelen</string>
+    <string name="nav_tables">Mijn tafels</string>
+    <string name="nav_more">Meer</string>
+
+    <string name="tables_my_turn">Jij bent aan zet</string>
+    <string name="tables_waiting">Wachten op anderen</string>
+    <string name="tables_none">Je hebt geen lopende tafels</string>
+    <string name="table_opening">Tafel openen…</string>
+    <string name="tables_arena">Arena</string>
+    <string name="tables_tournament">Toernooi</string>
+    <string name="tables_all">Alle</string>
+
+    <string name="games_search">Zoek een spel</string>
+    <string name="games_all">Alle</string>
+    <string name="games_favorites">Favorieten</string>
+    <string name="games_played">Gespeeld</string>
+    <string name="games_premium">Premium</string>
+    <string name="games_beta">Bèta</string>
+    <string name="games_players_range">%1$d–%2$d spelers</string>
+    <string name="games_minutes">%1$d min</string>
+    <plurals name="games_players">
+        <item quantity="one">%d speler</item>
+        <item quantity="other">%d spelers</item>
+    </plurals>
+    <plurals name="games_count">
+        <item quantity="one">%d spel</item>
+        <item quantity="other">%d spellen</item>
+    </plurals>
+
+    <string name="newgame_title">Nieuw spel</string>
+    <string name="newgame_learn">Leren</string>
+    <string name="newgame_play">Spelen</string>
+    <string name="newgame_start">Start</string>
+    <string name="newgame_join">Meedoen</string>
+    <string name="newgame_kind">Soort</string>
+    <string name="newgame_mode">Spelvorm</string>
+    <string name="newgame_players">Spelers</string>
+    <string name="newgame_seats_you">jij + %1$d vrij</string>
+    <string name="newgame_seats">%1$d bezet · %2$d vrij</string>
+    <string name="newgame_speed">Snelheid</string>
+    <string name="newgame_speed_segment">Snelheid %1$d van %2$d</string>
+    <string name="newgame_any">Maakt niet uit</string>
+    <string name="newgame_on">aan</string>
+    <string name="newgame_off">uit</string>
+    <string name="newgame_options">Opties</string>
+    <string name="newgame_options_show">Opties tonen</string>
+    <string name="newgame_tables">Wachtende tafels</string>
+    <plurals name="newgame_waiting">
+        <item quantity="one">%d tafel wacht op spelers</item>
+        <item quantity="other">%d tafels wachten op spelers</item>
+    </plurals>
+    <string name="newgame_about">Meer over dit spel</string>
+    <string name="newgame_on_page">wijzig op de pagina</string>
+    <string name="newgame_back_overview">Terug naar het overzicht</string>
+    <string name="newgame_favorite_add">Aan favorieten toevoegen</string>
+    <string name="newgame_favorite_remove">Uit favorieten halen</string>
+    <string name="action_site_home">Startpagina van BGA</string>
+    <string name="action_site_home_hint">Nieuws en aanbevelingen, als webpagina</string>
+
+    <string name="game_show_panels">Toon spelerspanelen</string>
+    <string name="game_show_board">Terug naar het bord</string>
+    <string name="game_my_score">Jouw score: %1$s</string>
+    <string name="game_more_players">+%1$d</string>
+    <string name="game_bar_unfold">Toon knoppen</string>
+    <string name="game_bar_fold">Verberg knoppen</string>
+    <string name="game_next_table">Naar mijn volgende tafel</string>
+    <string name="game_undo">Ongedaan maken</string>
+    <string name="game_redo">Opnieuw</string>
+    <string name="game_chat">Chat aan deze tafel</string>
+    <string name="game_chat_open">Open de chat</string>
+    <string name="game_chat_close">Sluit de chat</string>
+    <plurals name="game_chat_unread">
+        <item quantity="one">%d nieuw bericht</item>
+        <item quantity="other">%d nieuwe berichten</item>
+    </plurals>
+    <string name="game_log">Logboek</string>
+    <string name="game_log_open">Open het logboek</string>
+    <string name="game_log_close">Sluit het logboek</string>
+    <string name="game_log_show">Naar het logboek</string>
+    <string name="game_log_hide">Terug naar boven</string>
+    <string name="game_badge_many">99+</string>
+    <string name="action_site_menu">Spelmenu van BGA</string>
+    <string name="action_site_menu_hint">Toont BGA\'s eigen balk met het spelmenu, notities en volledig scherm</string>
+
+    <string name="alerts_ask_title">Melding als je aan zet bent?</string>
+    <string name="alerts_ask_body">Je krijgt dan een melding zodra er een tafel op je wacht.</string>
+    <string name="alerts_ask_cost">Je kiest daarna hoe: direct, waarbij de app actief blijft, of af en toe controleren. Wijzigen kan onder Meer.</string>
+    <string name="alerts_way_title">Hoe wil je de melding krijgen?</string>
+    <string name="alerts_way_row">Manier</string>
+    <string name="alerts_way_active">Direct: de app blijft actief</string>
+    <string name="alerts_way_active_body">De melding komt meteen. De app vraagt BGA zelf niets; hij houdt de pagina open, zoals een browsertab. Android toont daarbij een stille vaste melding, die je kunt verbergen. Kost wat batterij en stopt als je de app afsluit.</string>
+    <string name="alerts_way_periodic">Af en toe controleren</string>
+    <string name="alerts_way_periodic_body">Geen vaste melding. De app vraagt BGA dan zelf geregeld of je aan zet bent, ook als de app dicht is en na het herstarten van je telefoon.</string>
+    <string name="alerts_way_periodic_every">Af en toe controleren · %1$s</string>
+    <string name="alerts_interval_label">Hoe vaak</string>
+    <string name="alerts_interval_cost">Ongeveer %1$d MB data per dag. De melding komt meestal binnen %2$s, soms later: Android stelt controles uit als je telefoon slaapt of als je de app een dag niet hebt geopend.</string>
+    <string name="alerts_interval_short">Korter dan 15 minuten kost meer batterij dan de langere tussenpozen.</string>
+    <string name="interval_minutes">%1$d min</string>
+    <plurals name="interval_hours">
+        <item quantity="one">%d uur</item>
+        <item quantity="other">%d uur</item>
+    </plurals>
+    <string name="alerts_toggle_hint_off">Krijg een melding als er een tafel op je wacht</string>
+    <string name="alerts_toggle_hint_periodic">De app controleert af en toe zelf bij BGA, ook als hij dicht is</string>
+    <string name="cancel">Annuleren</string>
+    <string name="alerts_hide_ask_title">Vaste melding verbergen?</string>
+    <string name="alerts_hide_ask_body">Android toont een stille melding zolang de app actief blijft. Zet die in het volgende scherm uit, dan zie je alleen nog iets als je aan zet bent.</string>
+    <string name="alerts_hide_ask_yes">Verbergen</string>
+    <string name="alerts_hide_ask_no">Laten staan</string>
+    <string name="alerts_hidden">Vaste melding is verborgen</string>
+    <string name="alerts_hidden_hint">Je ziet alleen iets als je aan zet bent. Wijzigen kan in de instellingen van Android.</string>
+    <string name="alerts_failed">Uitgezet: actief blijven lukte niet op dit toestel</string>
+    <string name="alerts_hide">Vaste melding verbergen</string>
+    <string name="alerts_hide_hint">Opent de instelling van Android voor die melding. Zet hem daar uit; de melding als je aan zet bent blijft werken.</string>
+    <string name="alerts_ask_yes">Aanzetten</string>
+    <string name="alerts_ask_no">Niet nu</string>
+    <string name="alerts_toggle">Melding als je aan zet bent</string>
+    <string name="alerts_toggle_hint">De app blijft op de achtergrond actief, zoals een open browsertab</string>
+    <string name="alerts_blocked">Meldingen staan voor deze app uit in Android</string>
+    <string name="alerts_active_title">Speeltafel blijft actief</string>
+    <string name="alerts_active_text">Je krijgt een melding als je aan zet bent</string>
+    <string name="alerts_turn_generic">Er wacht een tafel op je</string>
+    <string name="channel_active">App actief op de achtergrond</string>
+    <string name="channel_turn">Je bent aan zet</string>
+
+    <string name="notice_site">BGA heeft een melding</string>
+    <string name="notice_show">Bekijk</string>
+
+    <string name="back">Terug</string>
+    <string name="more">Meer opties</string>
+    <string name="close">Sluiten</string>
+    <string name="your_turn">Jij bent aan zet</string>
+
+    <string name="action_reload">Vernieuwen</string>
+    <string name="action_original">Originele weergave</string>
+    <string name="action_original_hint">Toon de pagina zonder aanpassingen van de app</string>
+    <string name="action_diagnostics">Diagnose</string>
+    <string name="bridge_on">Koppeling met de pagina actief</string>
+    <string name="bridge_off">Koppeling met de pagina niet actief</string>
+    <string name="copy">Kopiëren</string>
+    <string name="measuring">Bezig met meten…</string>
+    <string name="diag_bridge">Koppeling: %1$s, pagina: %2$s</string>
+    <string name="diag_hosts_in_app">Adressen in de app: %1$s</string>
+    <string name="diag_hosts_external">Adressen naar de browser: %1$s</string>
+    <string name="diag_alerts">Melding: %1$s, manier: %2$s, geblokkeerd: %3$s</string>
+    <string name="diag_last_check">Laatste controle op de achtergrond: %1$s</string>
+    <string name="diag_none">geen</string>
+    <string name="diag_signals">Signalen van de beurt (alleen toestanden en aantallen):</string>
+
+    <string name="language">Taal</string>
+    <string name="language_title">Taal van de app</string>
+    <string name="language_hint">Geldt voor de eigen schermen en meldingen van de app. De pagina\'s van BGA volgen de taal van je account bij BGA.</string>
+    <string name="language_english">English</string>
+    <string name="language_dutch">Nederlands</string>
+
+    <string name="error_title">Pagina niet geladen</string>
+    <string name="error_retry">Opnieuw proberen</string>
+</resources>

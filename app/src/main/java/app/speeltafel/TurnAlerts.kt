@@ -341,6 +341,10 @@ class TurnAlerts(
  * activity, stops with the task and is not restarted: it must never run without a page.
  */
 class KeepAliveService : Service() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -363,8 +367,14 @@ object Notifications {
     private const val CHANNEL_TURN = "turn"
     private const val CHANNEL_ACTIVE_OLD = "active"
 
+    /**
+     * Also renames the categories into the language picked in the app: Android keeps a category's
+     * name as it was last given. Every text here is taken in that language, whoever asks (the
+     * activity, a service, or the background check).
+     */
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        val texts = Lang.wrap(context)
         // An earlier version showed the keep-running notification in a category of its own
         // with a normal importance; a category's importance cannot be taken down afterwards,
         // so it is replaced.
@@ -373,32 +383,38 @@ object Notifications {
         // for the least Android offers. Android decides what it actually does with it.
         manager.createNotificationChannel(
             NotificationChannel(
-                CHANNEL_BACKGROUND, context.getString(R.string.channel_active), NotificationManager.IMPORTANCE_MIN,
+                CHANNEL_BACKGROUND, texts.getString(R.string.channel_active), NotificationManager.IMPORTANCE_MIN,
             ).apply { setShowBadge(false) }
         )
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_TURN, context.getString(R.string.channel_turn), NotificationManager.IMPORTANCE_HIGH)
+            NotificationChannel(CHANNEL_TURN, texts.getString(R.string.channel_turn), NotificationManager.IMPORTANCE_HIGH)
         )
     }
 
     /** The notification Android requires for keeping the app running. */
-    fun active(context: Context): Notification = NotificationCompat.Builder(context, CHANNEL_BACKGROUND)
-        .setSmallIcon(R.drawable.ic_stat_die)
-        .setContentTitle(context.getString(R.string.alerts_active_title))
-        .setContentText(context.getString(R.string.alerts_active_text))
-        .setOngoing(true)
-        .setSilent(true)
-        .setContentIntent(openApp(context))
-        .build()
+    fun active(context: Context): Notification {
+        val texts = Lang.wrap(context)
+        return NotificationCompat.Builder(context, CHANNEL_BACKGROUND)
+            .setSmallIcon(R.drawable.ic_stat_die)
+            .setContentTitle(texts.getString(R.string.alerts_active_title))
+            .setContentText(texts.getString(R.string.alerts_active_text))
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(openApp(context))
+            .build()
+    }
 
-    fun turn(context: Context, games: List<String>): Notification = NotificationCompat.Builder(context, CHANNEL_TURN)
-        .setSmallIcon(R.drawable.ic_stat_die)
-        .setContentTitle(context.getString(R.string.your_turn))
-        .setContentText(games.joinToString(", ").ifEmpty { context.getString(R.string.alerts_turn_generic) })
-        .setAutoCancel(true)
-        .setOnlyAlertOnce(true)
-        .setContentIntent(openApp(context))
-        .build()
+    fun turn(context: Context, games: List<String>): Notification {
+        val texts = Lang.wrap(context)
+        return NotificationCompat.Builder(context, CHANNEL_TURN)
+            .setSmallIcon(R.drawable.ic_stat_die)
+            .setContentTitle(texts.getString(R.string.your_turn))
+            .setContentText(games.joinToString(", ").ifEmpty { texts.getString(R.string.alerts_turn_generic) })
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context))
+            .build()
+    }
 
     /** Brings the existing activity back; a second one would mean a second page and session. */
     private fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(

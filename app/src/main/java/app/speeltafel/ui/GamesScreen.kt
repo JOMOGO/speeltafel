@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -54,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import app.speeltafel.GameInfo
 import app.speeltafel.R
 
-private enum class GameFilter(val label: Int) {
+enum class GameFilter(val label: Int) {
     All(R.string.games_all),
     Favorites(R.string.games_favorites),
     Played(R.string.games_played),
@@ -62,18 +63,22 @@ private enum class GameFilter(val label: Int) {
 
 /**
  * The games catalogue as a native, searchable grid. Every signed-in page of the site holds the
- * catalogue, so this screen needs no page of its own. Tapping a game opens the site's own page
- * for it; starting or joining a table is done there, in the site's own flow.
+ * catalogue, so this screen needs no page of its own. Tapping a game opens the new-game screen.
+ * The search, the filter and the scroll position ([grid]) are kept by the caller, so they are
+ * still there when the user comes back from a game.
  */
 @Composable
 fun GamesScreen(
     /** Empty while the catalogue has not been read from the site yet. */
     games: List<GameInfo>,
+    query: String,
+    onQuery: (String) -> Unit,
+    filter: GameFilter,
+    onFilter: (GameFilter) -> Unit,
+    grid: LazyGridState,
     onOpen: (GameInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf(GameFilter.All) }
     val hasFavorites = remember(games) { games.any { it.favorite } }
     val hasPlayed = remember(games) { games.any { it.lastPlayed } }
 
@@ -110,6 +115,7 @@ fun GamesScreen(
         }
         LazyVerticalGrid(
             // Two tiles across on a phone, more on wider screens.
+            state = grid,
             columns = GridCells.Adaptive(minSize = 150.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -123,13 +129,13 @@ fun GamesScreen(
                     ScreenTitle(Modifier.padding(start = 4.dp, bottom = 12.dp))
                     OutlinedTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = onQuery,
                         singleLine = true,
                         placeholder = { Text(stringResource(R.string.games_search)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
                             if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }) {
+                                IconButton(onClick = { onQuery("") }) {
                                     Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.close))
                                 }
                             }
@@ -148,7 +154,7 @@ fun GamesScreen(
                             if (option == GameFilter.Played && !hasPlayed) continue
                             FilterChip(
                                 selected = filter == option,
-                                onClick = { filter = option },
+                                onClick = { onFilter(option) },
                                 label = { Text(stringResource(option.label)) },
                             )
                         }
@@ -228,7 +234,7 @@ private fun GameTile(game: GameInfo, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Badge(label: String) {
+internal fun Badge(label: String) {
     val scheme = MaterialTheme.colorScheme
     Text(
         label,
@@ -242,7 +248,7 @@ private fun Badge(label: String) {
 }
 
 @Composable
-private fun gameFacts(game: GameInfo): String {
+internal fun gameFacts(game: GameInfo): String {
     val players = when {
         game.maxPlayers <= 0 -> ""
         game.minPlayers == game.maxPlayers -> pluralStringResource(R.plurals.games_players, game.maxPlayers, game.maxPlayers)

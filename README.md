@@ -5,6 +5,7 @@ Een Android-app die Board Game Arena (BGA) laat zien met eigen schermen voor tel
 Onofficieel project, niet verbonden aan Board Game Arena. De app leunt op hoe de pagina's van BGA nu zijn opgebouwd en kan dus breken als BGA iets verandert.
 
 - Taal en techniek: Kotlin, Jetpack Compose (Material 3), één Activity.
+- De app zelf is in het Engels (standaard) of het Nederlands, te kiezen onder Meer.
 - Android 8.0 (API 26) en hoger; gebouwd tegen API 35.
 - Pakketnaam `app.speeltafel`, versie 0.1.0. Alleen Android.
 
@@ -20,15 +21,31 @@ Het spelbord zelf blijft de pagina van BGA. Daardoor werken spellen zonder dat d
 
 | Onderdeel | Wat je ziet |
 |---|---|
-| Mijn tafels | Eigen lijst van je lopende tafels, gesplitst in "Jij bent aan zet" en "Wachten op anderen", met speldoos, voortgang en spelers. |
-| Spelen | Eigen overzicht van alle spellen met zoeken en de filters Alle, Favorieten en Gespeeld. Een spel openen toont de spelpagina van BGA. |
-| Tafel | Het bord van BGA, met een eigen bovenbalk, eigen actieknoppen en een eigen spelerspaneel. Staat er iets in de statusbalk dat de app niet herkent, dan toont hij de balk van BGA zelf. |
+| Mijn tafels | Eigen lijst van je lopende tafels, gesplitst in "Jij bent aan zet" en "Wachten op anderen", met speldoos, voortgang en spelers. Zijn je tafels van minstens twee spellen, dan staat erboven een schuifbare rij met "Alle" en één keuze per spel (op naam, met het aantal tafels). Je kiest één spel tegelijk; de indeling in "aan zet" en "wachten" blijft, alleen met de tafels van dat spel. De keuze blijft staan zolang de app loopt, ook na draaien en na een tafel openen en teruggaan. Heeft het gekozen spel een paar seconden lang geen tafels meer in de pas gelezen lijst, dan valt de keuze terug op "Alle"; een tafel zonder naam van het spel staat alleen onder "Alle". |
+| Spelen | Eigen overzicht van alle spellen met zoeken en de filters Alle, Favorieten en Gespeeld. Een spel openen toont het scherm Nieuw spel. Terug van een spel staan zoektekst, filter en scrollplek nog zoals ze waren. |
+| Nieuw spel | Eigen scherm voor de spelpagina van BGA (`/gamepanel`), zonder de tabbladen; terug gaat naar Spelen. Bovenaan het spel uit de catalogus (doos, naam, aantal spelers, speelduur, Premium of Beta) met het hartje voor favoriet en de merkjes van de pagina. Een spel dat je nog nooit speelde krijgt Leren en Spelen. Een gespeeld spel krijgt het startpaneel: Soort, Spelvorm, Spelers (met vrije plaatsen), Snelheid als vakjes met de schakelaar "Maakt niet uit", de opties van het spel (keuze of aan/uit, elk met "Maakt niet uit"), de wachtende tafels met Meedoen, en Start vast onderaan. Liggend of op een tablet staan kop en Start links, de instellingen rechts. "Meer over dit spel" toont de pagina van BGA zelf, onder een smalle balk "Terug naar het overzicht". Tot de pagina gelezen is staat de kop met een laadteken; leest de app binnen een paar seconden niets bruikbaars, of staat de pagina in een toestand die de app niet kent, dan toont hij de pagina van BGA zelf. Elke bediening stuurt een opdracht naar de pagina en kijkt in de volgende melding of het gelukt is (zie [Nieuw spel: proberen en nakijken](#nieuw-spel-proberen-en-nakijken)). |
+| Tafel | Het bord van BGA met een eigen bovenbalk van één regel en een eigen onderbalk. De bovenbalk toont het spel, de beurttekst met de klok, de spelers als kleine avatars (wie aan zet is licht op; bij meer dan vier spelers alleen wie aan zet is) en alleen je eigen score, met daarnaast de knoppen Chat en Logboek. Een tik op de avatars toont de spelerspanelen van BGA in plaats van het bord, en nog een tik het bord weer; in de desktopopmaak van BGA staan die panelen al naast het bord en doet de tik niets. Chat opent en sluit de tafelchat van BGA zelf, als venster over het bord; Logboek doet hetzelfde met het logboek van het spel. In de desktopopmaak van BGA staat het logboek al in de rechterkolom: dan schuift Logboek de pagina naar het logboek en bij een tweede tik terug naar boven. Staat het open of in beeld, dan is de knop getint. Staat een venster van BGA open, dan sluit de terugknop dat eerst. Een knop staat er alleen als de app dat deel van BGA op de pagina vindt; de eigen ronde knoppen van BGA en de balk "Chat at this table" gaan dan uit beeld, ook als het venster open staat (BGA laat in de telefoonopmaak dan zijn ronde knop met een pijltje naar het venster staan). Bij nieuwe chatberichten toont de chatknop het aantal dat BGA zelf aangeeft. De drie puntjes openen Meer, met op een tafel de schakelaar voor het spelmenu van BGA. De onderbalk toont de statustekst met de knoppen. Staan er alleen hulpknoppen van BGA in (een speler speelt niet, naar de volgende tafel) en ben je niet aan zet, dan klapt hij in tot één regel; een tik op de statustekst klapt hem uit. Biedt BGA "naar mijn volgende tafel" aan, dan blijft die ingeklapt in beeld als pijlknop rechts in die regel (met de tekst van BGA als beschrijving voor schermlezers, als BGA er een tekst bij geeft); uitgeklapt staat de variant met tekst als knop tussen de andere knoppen en de variant zonder tekst als pijl. Leidt die knop van BGA alleen terug naar de lijst met tafels (er wacht geen andere tafel op je), dan laat de app hem helemaal weg, ingeklapt en uitgeklapt: terug kan al met de pijl linksboven. Staat er dan verder niets in de balk, dan is het alleen de statusregel, zonder pijltje om uit te klappen. Kan de app niet vaststellen waar de knop heen leidt, dan toont hij hem wel. Hetzelfde geldt voor de ene balk liggend. Knoppen van het spel zelf worden nooit ingeklapt. Staat er iets in de statusbalk dat de app niet herkent, dan toont hij de balk van BGA zelf. |
 | Meldingen van BGA | De meldingen van de site verschijnen als eigen kaart. De vraag "Stay connected?" beantwoordt de app zelf. |
 | Inloggen | De inlogpagina van BGA. Inloggen via Google, Facebook, Apple, Discord of Asmodee opent in een eigen venster binnen de app. |
 | Melding als je aan zet bent | Uit, tenzij je het aanzet. Twee manieren, zie hieronder. |
-| Meer | Startpagina van BGA, vernieuwen, de melding en de manier ervan, originele weergave (de pagina zonder aanpassingen) en diagnose. |
+| Taal | De eigen teksten van de app (schermen, keuzevensters, Meer, diagnose en meldingen) in het Engels of het Nederlands. Standaard Engels, ook op een telefoon die op Nederlands staat: de app volgt niet de taal van Android. Wisselen kan onder Meer → Taal en werkt meteen; de app bouwt zijn scherm dan opnieuw op en laadt de open pagina opnieuw, op dezelfde plek en ingelogd. Teksten die van BGA zelf komen (de statustekst, knoppen van het spel, namen van spellen, meldingen van de site) en de pagina's van BGA blijven in de taal van je account bij BGA. |
+| Meer | Startpagina van BGA (op een tafel in plaats daarvan het spelmenu van BGA), vernieuwen, de melding en de manier ervan, originele weergave (de pagina zonder aanpassingen), de taal en diagnose. |
 
-De indeling past zich aan: onderbalk op een staande telefoon, zijbalk op een liggend scherm of tablet, en het spelerspaneel naast het bord als daar ruimte voor is.
+De indeling past zich aan: tabbladen onderaan op een staande telefoon, als zijbalk op een liggend scherm of tablet. Op een tafel krijgt een laag scherm (een liggende telefoon) één balk bovenaan met terug, het spel, de statustekst met de knoppen, de avatars (alleen in de telefoonopmaak van BGA), Chat, Logboek en Meer; het bord krijgt de rest van het scherm. Een staande telefoon en een tablet krijgen een bovenbalk en een onderbalk.
+
+## Nieuw spel: proberen en nakijken
+
+Niemand heeft de menu's, schakelaars en de snelheid van de spelpagina zien reageren op een druk die de app doorgeeft (een doorgegeven tik is voor de pagina geen echte tik). Daarom kijkt het scherm zichzelf na:
+
+- Elke bediening stuurt één opdracht met een volgnummer en wat de app van dat deel las. Het script drukt alleen als het deel nog is wat de app las, en meldt de uitkomst met hetzelfde nummer terug.
+- Tot de volgende melding, en hooguit 2 seconden (bij Start, Leren, Spelen, Meedoen en het hartje 5 seconden), staat alles stil; bovenaan loopt een dun balkje.
+- Is de waarde veranderd, of ging een menu open met leesbare keuzes, dan toont het scherm dat. Een menu verschijnt als eigen lijst onderaan; kiezen drukt op die keuze in de pagina, wegvegen sluit het menu van de pagina.
+- Meldt het script dat het niet lukte (het deel was veranderd, ontbrak, stond al zo, was niet te lezen of uitgeschakeld), of verandert er niets op tijd, of zijn de keuzes van een menu niet te lezen, dan toont de app de pagina van BGA op dat deel, onder de balk "Terug naar het overzicht". Dat deel blijft daarna, zolang de pagina open is, een regel met de huidige waarde en "wijzig op de pagina".
+- Start, Leren, Spelen en Meedoen: het script meldt na 3 seconden of de pagina veranderde. Zo niet, dan toont de app de pagina op die knop. Gaat de pagina naar een tafel, dan neemt het tafelscherm het over; naar een andere pagina of in een toestand die de app niet kent (zoals zoeken naar spelers), dan toont de app de pagina zelf.
+- Het hartje: telt als gelukt als het uiterlijk van de knop op de pagina of de favoriet in de catalogus verandert.
+- Een aan/uit-optie waarvan de stand niet te lezen is, en een snelheid waarvan de plek niet te lezen is, beginnen meteen als regel "wijzig op de pagina".
+
+Teksten van de pagina (opties, opschriften, wachtende tafels) zijn alleen voor weergave; het logboek van de app noemt alleen de soort opdracht en de uitkomst.
 
 ## Melding als je aan zet bent
 
@@ -89,20 +106,24 @@ Alles staat onder `app/src/main`.
 
 | Bestand | Rol |
 |---|---|
-| `assets/bridge.js` | Draait in elke BGA-pagina en elk frame. Leest tafels, spellen, de statusbalk, spelers en meldingen, stuurt die elke halve seconde naar de app, en voert opdrachten van de app uit (`openTable`, `action`, `view`, `menu`, `toast`, `original`, `probe`). |
-| `assets/shell.css` | Verbergt de delen van de pagina waar de app eigen schermen voor heeft. |
+| `assets/bridge.js` | Draait in elke BGA-pagina en elk frame. Leest tafels, spellen, de statusbalk, spelers en meldingen, stuurt die elke halve seconde naar de app, en voert opdrachten van de app uit (`openTable`, `action`, `view`, `menu`, `chat`, `toast`, `original`, `probe`, en voor de spelpagina `panelMenu`, `panelPick`, `panelToggle`, `panelSpeed`, `panelSection`, `panelReveal`, `panelPress`). Leest op `/gamepanel` de spelpagina (`readPanel`). |
+| `assets/shell.css` | Verbergt de delen van de pagina waar de app eigen schermen voor heeft, en op de spelpagina de vaste kop, de voettekst en de zwevende chatknop van BGA. |
 | `Browser.kt` | Beheert de `WebView`: wat in de app blijft en wat naar de browser gaat, het inlogvenster, en de berichten van en naar het script. |
 | `Site.kt` | Adressen van BGA en de regels voor links en inlogadressen. |
-| `ShellState.kt` | De toestand die de schermen tonen. |
-| `Prefs.kt` | Opgeslagen instellingen. |
+| `ShellState.kt` | De toestand die de schermen tonen, waaronder de spelpagina zoals het script hem las (`GamePanel`). |
+| `NewGame.kt` | De logica van het scherm Nieuw spel, los van Compose: welke weergave de spelpagina krijgt (`panelView`), hoe een opdracht wordt beoordeeld (`judge`) en wat er daarna gebeurt (`NewGameFlow`). |
+| `Prefs.kt` | Opgeslagen instellingen, waaronder de gekozen taal. |
+| `Lang.kt` | De talen van de app en de helper die een `Context` in de gekozen taal geeft (`createConfigurationContext`, alleen de taal). Gebruikt in `attachBaseContext` van de Activity en de twee diensten, en in de meldingen. Verandert niets voor het hele proces en niets aan de `WebView`. |
+| `res/values/strings.xml`, `res/values-nl/strings.xml` | Alle eigen teksten: Engels (standaard) en Nederlands, met dezelfde namen en plaatshouders. |
 | `TurnAlerts.kt` | De melding: de keuze, de toestemming van Android, de dienst die de app actief houdt en de meldingskanalen. |
 | `TurnCheck.kt` | De controle op de achtergrond: planning, het verzoek en het uitlezen van het antwoord. |
 | `MainActivity.kt` | Start de app en houdt bij of hij in beeld is. |
 | `ui/ShellApp.kt` | De indeling, de tabbladen, het menu Meer, de keuzevensters en de diagnose. |
 | `ui/TablesScreen.kt`, `ui/GamesScreen.kt`, `ui/GameChrome.kt` | De schermen Mijn tafels en Spelen, en de balken rond het bord. |
+| `ui/NewGameScreen.kt` | Het scherm Nieuw spel, de lijst met keuzes van een menu en de balk "Terug naar het overzicht". ShellApp stuurt de opdrachten en beoordeelt ze. |
 | `ui/Theme.kt` | Kleuren en vormgeving. |
 
-De tests staan in `app/src/test/java/app/speeltafel/TurnCheckTest.kt`.
+De tests staan in `app/src/test/java/app/speeltafel/`: `TurnCheckTest.kt` (de controle op de achtergrond), `StatusBarTest.kt` (wanneer de onderbalk inklapt en waar "naar mijn volgende tafel" staat, ook wanneer die wegblijft), `TableFilterTest.kt` (het filter per spel op Mijn tafels: keuzes, tellen, terugvallen op "Alle"), `ChatStateTest.kt` (het uitlezen van chat en logboek uit het bericht van het script), `GamePanelTest.kt` (het uitlezen van de spelpagina uit het bericht van het script), `NewGameTest.kt` (welke weergave de spelpagina krijgt, het beoordelen van opdrachten en wat er na een mislukte opdracht gebeurt), `LanguageTest.kt` (zonder keuze is de app Engels) en `StringsTest.kt` (elke tekst staat in beide talen, met dezelfde plaatshouders).
 
 ## Bouwen en installeren
 
@@ -127,11 +148,38 @@ Een tweede, lege kopie naast de gewone (handig om het eerste gebruik te testen):
 
 Er is alleen een debug-versie. Een ondertekende release-versie is nog niet ingericht; die is nodig voordat de app gedeeld wordt.
 
+## Hulpscript voor de emulator
+
+`tools\emu.ps1` is het vaste hulpmiddel om de app op de emulator te bekijken en te bedienen, bedoeld voor wie (of welke agent) test. Het werkt alleen op `emulator-5554` en stopt als dat toestel niet aan `adb` hangt; een telefoon aan `adb` krijgt nooit iets. `adb.exe` en `emulator.exe` vindt het via `ANDROID_HOME`, `ANDROID_SDK_ROOT` of de standaardmap van de SDK. Eén deelopdracht per aanroep, uitvoer in het Engels, `.\tools\emu.ps1 help` toont alles.
+
+| Deelopdracht | Wat het doet |
+|---|---|
+| `start` | Start de emulator `Medium_Phone_API_36` met `-no-snapshot-load` als hij nog niet draait, en wacht tot hij is opgestart. |
+| `state [-Jobs]` | Draaiing, schermmaat en dichtheid (met of zonder override), doorgestuurde poorten, toestemming voor meldingen, wat vooraan staat, versie en tijd van de laatste installatie. De geplande taken alleen met `-Jobs` (niet tijdens een tijdmeting). |
+| `focus` | Staat de app vooraan, en welk venster. |
+| `shot <pad.png>` | Schermafbeelding naar een volledig pad buiten de projectmap. |
+| `own [-Out <pad>]` | De eigen onderdelen van de app met tekst, beschrijving, aanklikbaar/aangevinkt/geselecteerd en plek. Meldt waar de `WebView` ligt, maar drukt niets daarbinnen af. |
+| `tap <x> <y>`, `tapown <tekst>` | Tikken op een eigen, aanklikbaar onderdeel. |
+| `swipe <x1> <y1> <x2> <y2> [ms]` | Vegen in een eigen lijst of in Meer. |
+| `back` | De terugtoets van het systeem. |
+| `tappage`, `swipepage` | Tikken of vegen in de pagina van BGA zelf. Alleen met uitdrukkelijke toestemming van de gebruiker; Claude Code vraagt daar elke keer om. |
+| `rotate land\|port\|auto` | Vast liggend, vast staand of automatisch draaien. |
+| `display <b>x<h> <dpi>`, `display reset` | Schermmaat en dichtheid instellen (bijvoorbeeld tabletformaat) en terugzetten. |
+| `install [apk]` | `install -r` van de debug-versie (of het opgegeven bestand), daarna de app openen. |
+| `log [n]`, `crash` | De laatste regels van het eigen logboek (`Speeltafel`), en de regels van de app in het crashlogboek. |
+| `wait <s>` | Wachten. |
+| `selftest` | Alle controles die niets aanraken, met per controle geslaagd of mislukt. |
+
+Elke tik, veeg en terugtoets controleert eerst dat de app vooraan staat en dat er een seconde lang geen aanraking of toets van iemand anders binnenkomt (`getevent` op alle invoerapparaten). Bij `tap`, `tapown` en `swipe` moet het punt bovendien op een eigen onderdeel van de app liggen en buiten elke `WebView`; dat beslist het script op de opbouw van het scherm (de klasse van het onderdeel), niet op tekst. Omdat de app de knoppen van het spel zelf in zijn eigen statusbalk tekent, weigert het script ook Ongedaan maken en Opnieuw, en elk onderdeel zonder eigen tekst van de app zolang de tabbladen Mijn tafels en Spelen niet in beeld zijn: zo doet het script geen zetten. Een kaart van een tafel of een spel in die lijsten kan wel. Met `-DryRun` (of `-WhatIf`) zegt het script wat het zou doen en doet het niets. Teksten die niet uit de eigen `strings.xml` komen (namen, teksten van BGA, lange nummers) toont het als `<data len=N>`.
+
+Wat het script bewust niet kan: de app of zijn gegevens weghalen, de app geforceerd stoppen, de emulator leegmaken, en tekst typen.
+
 ## Uitgangspunten
 
 - Inloggegevens typ je alleen in de pagina's van BGA of van de inlogdienst. De app leest ze niet.
 - Het script leest geen tokens of cookies uit de pagina. De controle op de achtergrond stuurt de sessie van de `WebView` mee naar BGA zelf en nergens anders heen.
 - De app doet zich niet voor als een andere browser.
+- De taalkeuze van de app verandert niets aan wat naar BGA gaat: niet de `WebView`, niet zijn instellingen en niet de taal van het proces.
 - Links buiten BGA openen in de browser.
 - De eigen schermen halen alleen afbeeldingen op van de mediaserver van BGA (`x.boardgamearena.net`), zonder cookies.
 - De diagnose bevat opbouw en aantallen, geen namen, teksten of nummers van tafels en spelers.
@@ -142,18 +190,37 @@ Er is alleen een debug-versie. Een ondertekende release-versie is nog niet inger
 Getest op een emulator (Android 16, telefoonformaat, staand en liggend, en tabletformaat):
 
 - Mijn tafels, Spelen en het tafelscherm.
+- De balken van het tafelscherm op een echte tafel waar de gebruiker niet aan zet was: staand de bovenbalk met avatars en eigen score, de avatars als schakelaar naar de spelerspanelen en terug, Meer met het spelmenu van BGA aan en uit, en de onderbalk in- en uitgeklapt; liggend de ene balk bovenaan met de status in- en uitgeklapt; in tabletformaat de vorm van staand. Alleen gekeken en op de eigen balken getikt, nooit op de knoppen in de balk.
+- Chat en Logboek op dezelfde tafel: staand opent en sluit Chat het chatvenster van BGA en Logboek het logboekvenster, met de knop getint zolang het open is; de ronde knoppen van BGA waren uit beeld; de terugknop (pijl en systeem) sloot eerst het venster en verliet daarna de tafel. Liggend (desktopopmaak van BGA) opent en sluit Chat het chatvenster, schuift Logboek naar het logboek in de rechterkolom en terug; de balk "Chat at this table" was uit beeld. Op een smal scherm (360 dp breed) bleef de titel leesbaar, met drie spelers. Er is niets in de chat getypt of verstuurd.
+- Na het verbergen van de ronde knoppen ook bij een open venster (zelfde tafel, niet aan zet): staand waren met Chat of Logboek open geen ronde knoppen of pijltje van BGA meer in beeld, het venster stond op dezelfde plek als ervoor; openen en sluiten met de eigen knop, sluiten met de systeemterugtoets, en direct van Chat naar Logboek werkten. Liggend (desktopopmaak) bleef de balk "Chat at this table" uit beeld met de chat open en dicht, en schoof Logboek naar het logboek en terug.
+- De knop van BGA naast de statustekst op een tafel waar de gebruiker niet aan zet was en er geen tafel onder "Jij bent aan zet" stond. BGA bood daar de variant met tekst aan, die terugleidt naar de lijst; de telling `number_of_tb_table_its_your_turn` was 0 en de brug meldde "alleen terug naar de lijst". Een tafel van een ander spel had dezelfde opbouw, telling 0 en hetzelfde oordeel; staand alleen de statusregel (liggend daar niet bekeken). Staand en liggend stond er geen pijl in de ingeklapte balk en uitgeklapt geen knop; zonder hulpknoppen van BGA was het alleen de statusregel zonder pijltje om uit te klappen, met de hulpknop "speelt niet" was de balk inklapbaar zoals ervoor (liggend uit- en weer ingeklapt, staand uitgeklapt). Alleen gekeken; de knop van BGA is niet aangetikt.
+- Het filter per spel op Mijn tafels, met tafels van twee spellen: een spel kiezen, het andere spel, terug naar "Alle"; de keuze bleef staan na draaien naar liggend en terug, na vernieuwen van de pagina en na een tafel openen en teruggaan. De tekst "Alle" in het Nederlands.
 - Meldingen van BGA als eigen kaart, en het vanzelf beantwoorden van "Stay connected?".
 - Het inlogvenster voor de vijf inlogdiensten, tot aan de inlogpagina van de dienst.
 - De melding op de manier "Direct", met een nagebootst teken in de paginatitel.
 - "Af en toe controleren": wisselen tussen tussenpozen, uitzetten, de app opnieuw openen, en controles met de app dicht. Bij 5 minuten kwamen de controles op 4m59 tot 5m01, met het scherm aan, op batterij en de app kort daarvoor gebruikt.
+- De taal (emulator met Android op Engels): na installatie zonder keuze Engels op Mijn tafels, de kop van een tafel, Meer op een tafel en het keuzevenster voor de taal; wisselen naar Nederlands en terug, op Mijn tafels en op een open tafel. In beide talen Mijn tafels, Spelen, Meer, het keuzevenster voor de manier van melden, de diagnose en de kop van een tafel (ook de beschrijvingen voor schermlezers), en de namen van de meldingskanalen. De taal bleef staan na een koude start, het laden van een pagina, het openen van een tafel en draaien naar liggend en terug. Wisselen op een open tafel laadt die tafel opnieuw; hij bleef open en ingelogd. De pagina van BGA bleef in dezelfde taal als ervoor.
+
+- Het scherm Nieuw spel, alleen bekeken: The Castles of Burgundy (gespeeld, startpaneel) en Ark Nova (nooit gespeeld, Leren en Spelen), staand en liggend. De waarden zijn vergeleken met eerdere schermafbeeldingen van dezelfde pagina en met wat Diagnose onder `panelRead` telt (niet naast elkaar met de levende pagina, want in de pagina zelf scrollen mocht niet): soort, spelvorm, spelers met één vrije plaats, snelheid op het derde vakje met opschrift en duur, schakelaar "Maakt niet uit" uit, de drie opties met groep, beschrijving, vinkje en hun schakelaars, het hartje. Het aantal wachtende tafels wisselt (2 in de app, 3 op de oudere afbeelding). De app toont alle merkjes van de pagina; de pagina zelf laat er op een telefoon maar één regel van zien. Ark Nova toonde Premium één keer (de catalogus; het gelijke merkje van de pagina valt weg). "Meer over dit spel" toonde de pagina zonder de vaste kop, de chatknop en de witruimte van BGA, en de terugbalk en de systeemterugtoets brachten het overzicht terug op dezelfde scrollplek. Terug naar Spelen hield filter en scrollplek. Alleen op de eigen balken, "Meer over dit spel" en de terugbalk getikt, en in de eigen lijst gescrold.
 
 Niet getest of niet bewezen:
+
+- Alle bedieningen van Nieuw spel die de pagina veranderen: de menu's (en hoe een open menu van BGA eruitziet, dus of de keuzes te lezen zijn), de schakelaars en vinkjes, de snelheid, het uitklappen van de wachtende tafels en Meedoen, Start, Leren, Spelen en het hartje. Ook het tonen van de pagina na een mislukte opdracht, het laadteken (de pagina was steeds te snel), en het terugvallen op de pagina bij een onbekende toestand zijn alleen met tests gedekt. Of de voettekst van BGA weg is, is niet in beeld geweest (de pagina is niet tot onderaan gescrold).
+- Nieuw spel in tabletformaat en in het Nederlands.
 
 - Een echte melding uit een controle op de achtergrond. Het herkennen van een wachtende tafel is alleen met tests op nagemaakte pagina's gedekt.
 - De tussenpoos van 10 minuten in de tijd; alleen de planning is teruggelezen.
 - Een telefoon die met het scherm uit ligt, een herstart van de telefoon, en het stoppen na uitloggen.
 - Een volledige inlogronde via een inlogdienst na de laatste aanpassing van het inlogvenster.
 - Een echte beurtwissel bij de manier "Direct".
+- De balken van het tafelscherm tijdens de eigen beurt (knoppen van het spel, ongedaan maken), met meer dan vier spelers, als toeschouwer, en in de telefoonopmaak van BGA op een liggend scherm (de avatars in de ene balk). Er was geen tafel in die toestand.
+- "Naar mijn volgende tafel" als er echt een andere tafel op je wacht: nooit gezien, want er stond geen tafel onder "Jij bent aan zet". Dat de telling dan boven 0 staat en BGA dezelfde knop met een andere tekst toont, is een vermoeden; het tonen als pijl en knop is alleen met tests gedekt. Ook de variant zonder tekst (`go_to_next_table_active_player`, als je zelf aan zet bent) is nooit in beeld geweest; die toont de app altijd, omdat niet vast te stellen is waar hij heen leidt. Het aantikken van de knop is niet getest.
+- Of de telling `number_of_tb_table_its_your_turn` bijgewerkt wordt terwijl de tafel open staat. Geen functie van de pagina zet hem; vermoedelijk komt hij alleen mee bij het laden. Wordt een andere tafel aan jou gegeven terwijl je kijkt, dan blijft de knop dus mogelijk weg tot de tafel opnieuw laadt (de tekst van BGA zelf blijft dan ook staan). De app kijkt daarom ook naar de eigen lijst met tafels van de tafelpagina (`globalUserInfos.table_infos`); wacht daar een andere tafel dan de open tafel, dan verbergt hij niets (de open tafel telt niet mee, want die lijst kan van vóór je eigen zet zijn). Deze controle is nooit in werking gezien. Ook of die lijst actueel blijft, is niet nagegaan.
+- Het filter per spel met meer spellen dan in de breedte past (het schuiven van de rij en het terugschuiven naar een gekozen spel), met een tafel zonder naam van het spel, en het terugvallen op "Alle" als een spel geen tafels meer heeft (alleen met tests gedekt). De rij in tabletformaat; alleen staand en liggend op het telefoonformaat bekeken. Bij vernieuwen las de app de pagina met tafels ongeveer een seconde als leeg (kort "geen lopende tafels" in beeld) voordat de tafels terugkwamen; duurt dat langer dan vijf seconden, dan valt de keuze toch terug op "Alle" (niet nagebootst).
+- Of de ronde knop van BGA in de desktopopmaak bij een open venster zelf al verborgen is of door de app: de balk was in beide gevallen uit beeld, de opbouw is niet uitgelezen.
+- De teller voor nieuwe chatberichten op de chatknop: er kwam geen nieuw bericht binnen. Dat BGA die teller met een getal toont, is een vermoeden.
+- Chat en Logboek met vier of meer spelers op een smal scherm, als toeschouwer, in tabletformaat, en of het toetsenbord opkomt als de chat opent (op de emulator kwam het niet op).
+- De taal: Engels op een toestel dat op Nederlands staat (alleen met een test gedekt; de taal van de emulator is niet veranderd), de vaste melding van "Direct" in de nieuwe taal (de emulator stond op "Af en toe controleren"), een echte melding als je aan zet bent in het Nederlands, en wisselen terwijl het inlogvenster of een venster van BGA open staat. De twee diensten (de vaste melding en de controle op de achtergrond) hebben sinds de taalkeuze nog niet gedraaid. De labels voor schermlezers bij het tikken (chat openen en sluiten en dergelijke) zijn niet nagekeken, alleen de beschrijvingen. Kleine teksten van Material zelf (bijvoorbeeld de beschrijving van de greep van het blad Meer) volgen de taal ook, maar zijn niet nagekeken.
 - Alles op een echt toestel: de app is op een Samsung met Android 17 geïnstalleerd, maar daar niet doorgemeten.
 
 ## Als BGA iets verandert
@@ -164,18 +231,23 @@ De app herkent de pagina's aan deze onderdelen. Verandert BGA ze, dan is dit de 
 - De objecten `gameui` en `globalUserInfos` (met `table_infos` en `game_list`).
 - De klassen `mobile_version`, `desktop_version`, `logged_user` en `not_logged_user` op `body`.
 - `#page-title`, `#pagemaintitletext`, `#generalactions`, `#right-side`, `#topbar`.
+- De chatvensters van BGA onderaan de tafel: `#chatbardock` met `#chatwindow_table_<tafel>` (klasse `chatwindowtype_table`) en `#chatwindow_tablelog_<tafel>` (`chatwindowtype_tablelog`), ingeklapt met de klasse `collapsed`, open met `expanded`. Het ingeklapte deel `.chatwindowcollapsed` van die twee vensters gaat in beide toestanden uit beeld (met `visibility`, zodat het zijn plek houdt en de app er nog op kan drukken). De app drukt op `#chatwindowcollapsed_...` om te openen en op de titelbalk `#chatwindowlogstitlebar_...` om te sluiten (of `#chatwindowcollapse_...` als dat te zien is), en herkent "open" aan `#chatwindowexpanded_...` dat getoond wordt. De tellers `#chatMindownewmsgcount_...` en `#chatwindownewmsgcount_...`. In de desktopopmaak het logboek `#logs_wrap` in de rechterkolom.
 - `.bga-table-list-item` voor de tafels en `.bga-toast-holder .bga-toast` voor meldingen.
 - Het driehoekje dat BGA in de paginatitel zet als er een tafel op je wacht.
 - Het adres `/account/oauth2/callback.html` waar een inlogdienst naar terugkeert.
 - De pagina `/gameinprogress`, waar de controle op de achtergrond `table_infos` uit haalt.
+- De knop "naar mijn volgende tafel" in de statusbalk: `#gotonexttable_wrap` met twee links, `#go_to_next_table_inactive_player` (met tekst in `#go_to_next_player_label` en een pijltje; getoond als je niet aan zet bent) en `#go_to_next_table_active_player` (alleen een pijltje; als je zelf aan zet bent). Beide wijzen naar `/play` (met `from`, de tweede ook met `dontplay`); het adres zegt dus niet of er een volgende tafel is. Dat leest de app uit `gameui.number_of_tb_table_its_your_turn`, de telling waarmee BGA ook zijn eigen tekst kiest: bij de eerste link en 0 leidt hij alleen terug naar de lijst en verbergt de app hem. Verdwijnt die telling of verandert de opbouw, dan toont de app de knop weer zoals BGA hem aanbiedt. De diagnose toont onder `next` en `nextInFrames` de links (getoond, met of zonder tekst, vorm van het adres), de tellingen en het oordeel.
 
-Wat je dan meestal ziet: een leeg eigen scherm, of de balk van BGA in plaats van de eigen knoppen. Onder Meer → Diagnose staat wat het script op de huidige pagina herkent. Met "Originele weergave" blijft de app bruikbaar zolang een aanpassing niet werkt.
+- De spelpagina `/gamepanel?game=...`: `.bga-game-panel` met de toestand in de klasse `bga-game-panel--status-initial` (nooit gespeeld) of `--status-quick-play` (startpaneel). Daarin `.panel-block--buttons` met `__learn`, `__play`, `__status-select` (soort), het menu met `.bga-game-mode-dropdown__option-selected` (spelvorm) en `__action-button` (Start); `.bga-dropdown`, `.bga-dropdown-button`, `.bga-dropdown-button-value`; `.bga-panel-table-configuration` met `__player-row`, `.bga-lobby-player-slots` en `.bga-lobby-player-slot--type-player`/`--type-free`; `.bga-lobby-speed-selector` met `__segment` en `__slider`; `.bga-toggle` (aan met `bga-toggle--on`, tikken op `.bga-toggle--wrap`); `.bga-game-option-form` met `.bga-game-option-item-choice__selector`, `.bga-game-option-item-bool` (`.bga-checkbox`) en `.bga-game-option-messages__option-description`; `.bga-collapse-icon`; `.bga-panel-table-status` met `.bga-page-section__title` en `.bga-table-list-item`; `.bga-filter-tag` (merkjes); `.bga-button-holder` met `.bga-button-plus` (het hartje is de andere knop daarin); `.bga-game-panel__content-wrapper` (alles onder het paneel, voor "Meer over dit spel"). Alle ankers staan op één plek in `bridge.js` (`PANEL`). De groep en beschrijving van een optie zitten tot zes lagen boven de knop (op de echte pagina twee extra omhullende lagen). Hoe een open menu eruitziet is nog niet gezien: `PANEL.menuList` en `PANEL.menuItem` zijn gokken; Diagnose toont onder `panelRead` wat de app las (`found`, `counts`, `flags`, `optionChain`, `menuCandidates`, `last`).
+- Op de spelpagina verbergt `shell.css` `#menubar-holder` (de vaste kop), `#overall-footer`, `#overall-footer-spacer`, de ingeklapte algemene chat `#chatbardock .chatwindowtype_general.collapsed` (de zwevende chatknop) en de ruimte bovenaan in `#overall-content`, met de klasse `spt-gamepanel` op `html`.
+
+Wat je dan meestal ziet: een leeg eigen scherm, of de balk van BGA in plaats van de eigen knoppen. Vindt de app de chat of het logboek niet meer, dan verdwijnt die knop uit de kop en staan de knoppen van BGA zelf weer op het bord. Onder Meer → Diagnose staat wat het script op de huidige pagina herkent. Met "Originele weergave" blijft de app bruikbaar zolang een aanpassing niet werkt.
 
 ## Open punten
 
 - Een ondertekende release-versie.
-- Een eigen scherm voor tafel maken en meedoen.
-- Het logboek en de chat van een tafel als eigen scherm.
+- Nieuw spel: de bedieningen op een echte pagina proberen, de ankers van een open menu vastleggen (`PANEL.menuList`), en de delen die werken in `PANEL_PROVEN` zetten. Wat er na Start gebeurt (zoeken naar spelers, een tafel die wacht) heeft nog geen eigen scherm.
+- Het logboek en de chat van een tafel als eigen scherm; nu openen de knoppen de vensters van BGA zelf.
 - Een melding die meteen de juiste tafel opent.
 - Inzoomen op alleen het bord.
 - "Stay connected?" herkennen in andere talen dan Engels.

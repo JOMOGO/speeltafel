@@ -1,5 +1,6 @@
 package app.speeltafel
 
+import android.content.Context
 import android.os.Bundle
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
@@ -10,6 +11,22 @@ import app.speeltafel.ui.ShellApp
 class MainActivity : ComponentActivity() {
     private lateinit var browser: Browser
     private lateinit var alerts: TurnAlerts
+
+    // The app's own texts in the language picked in the app, not Android's.
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
+    /**
+     * Rebuilds the activity in the new language. The page comes back through the same saved
+     * state as after Android reclaims the activity: the same address, with the session intact.
+     */
+    private fun setLanguage(language: Language) {
+        val prefs = Prefs(this)
+        if (language == prefs.language) return
+        prefs.language = language
+        recreate()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,7 +43,7 @@ class MainActivity : ComponentActivity() {
         // The app opens on the user's tables; logged out, the site sends that to its login page.
         if (!restored) browser.load(Site.TABLES)
 
-        setContent { ShellApp(browser, alerts) }
+        setContent { ShellApp(browser, alerts, language = prefs.language, onLanguage = ::setLanguage) }
     }
 
     override fun onStart() {

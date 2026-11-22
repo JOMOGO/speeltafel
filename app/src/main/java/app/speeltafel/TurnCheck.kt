@@ -179,6 +179,10 @@ object TurnCheckSchedule {
 }
 
 class TurnCheckService : JobService() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
     override fun onStartJob(params: JobParameters): Boolean {
         val prefs = Prefs(this)
         if (!prefs.turnAlerts || prefs.alertMode != Prefs.MODE_PERIODIC) {

@@ -416,6 +416,7 @@ class Browser(
                 )
             }
             "toasts" -> state.toasts = SiteToast.listFromJson(msg.optJSONArray("d"))
+            "panel" -> state.panel = GamePanel.fromJson(msg.optJSONObject("d"))
             "games" -> GameInfo.listFromJson(msg.optJSONArray("d")).takeIf { it.isNotEmpty() }?.let { state.games = it }
             // org.json escapes every slash; undo that so URLs in the report stay readable
             "probe" -> state.probe = msg.optJSONObject("data")?.toString(2)?.replace("\\/", "/")
@@ -484,8 +485,57 @@ class Browser(
     /** Which part of the table the page shows under the native bars: the board or the player panels. */
     fun showPanels(panels: Boolean) = command("view", JSONObject.quote(if (panels) "panels" else "board"))
 
+    /**
+     * Opens or closes the table chat ([log] false) or the game log ([log] true), by pressing the
+     * site's own control for it; in the site's desktop layout the log is scrolled to and back.
+     */
+    fun showChat(log: Boolean, open: Boolean) =
+        command("chat", JSONObject().put("which", if (log) "log" else "chat").put("open", open).toString())
+
     /** Shows or hides the site's own in-game menu bar on a table. */
     fun showSiteMenu(show: Boolean) = command("menu", show.toString())
+
+    // ---- the site's page for one game (see GamePanel) ----------------------------------------
+    // Each command carries what the shell read for the part: its key and text, and its state.
+    // The bridge reads the part again and presses nothing unless it still is what the user saw.
+    // [seq] numbers the command; the bridge echoes it with its answer (GamePanel.last).
+
+    private fun panelCommand(name: String, seq: Int, part: String, fill: JSONObject.() -> Unit = {}) =
+        command(name, JSONObject().put("seq", seq).put("part", part).apply(fill).toString())
+
+    /** Opens or closes the page's menu of [part] ("kind", "mode", "players", "opt:<n>"), which reads [label]. */
+    fun panelMenu(seq: Int, part: String, label: String, open: Boolean) =
+        panelCommand("panelMenu", seq, part) { put("label", label).put("open", open) }
+
+    /** Picks the choice at [index], which reads [item], from the open menu of [part]. */
+    fun panelPick(seq: Int, part: String, label: String, index: Int, item: String) =
+        panelCommand("panelPick", seq, part) { put("label", label).put("index", index).put("item", item) }
+
+    /**
+     * Sets a switch of the page to [on]: "speedAny" (beside the speed bar, [label] is the speed's
+     * heading), "opt:<n>:any" (beside an option) or "opt:<n>" (an option's checkbox); [label] is
+     * the option's text.
+     */
+    fun panelToggle(seq: Int, part: String, label: String, on: Boolean) =
+        panelCommand("panelToggle", seq, part) { put("label", label).put("on", on) }
+
+    /** Moves the speed bar of [segments] segments from segment [from] to segment [to]. */
+    fun panelSpeed(seq: Int, segments: Int, from: Int, to: Int) =
+        panelCommand("panelSpeed", seq, "speed") { put("segments", segments).put("from", from).put("to", to) }
+
+    /** Folds the waiting tables ("tables") or the options ("options") open or shut. */
+    fun panelSection(seq: Int, part: String, open: Boolean) =
+        panelCommand("panelSection", seq, part) { put("open", open) }
+
+    /** Scrolls the page to [part] ("info": the game's information), for when the page itself is shown for it. */
+    fun panelReveal(seq: Int, part: String) = panelCommand("panelReveal", seq, part)
+
+    /**
+     * Presses "learn", "play", "start", "favorite" or "join:<n>" on the page, which reads [label].
+     * Only ever from the user's own tap on the matching button of the new-game screen.
+     */
+    fun panelPress(seq: Int, part: String, label: String) =
+        panelCommand("panelPress", seq, part) { put("label", label) }
 
     /**
      * The user tapped a table in the native list. With the list's page loaded, follow the page's

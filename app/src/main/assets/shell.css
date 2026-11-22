@@ -74,6 +74,42 @@ html.spt-native.spt-actions:not(.spt-original) #page-title {
   display: none !important;
 }
 
+/*
+ * The folded part of the table chat and the game log, while the shell shows its own Chat and
+ * Log buttons (spt-chat, spt-log): in the phone layout the two round buttons on the board, in
+ * the desktop layout the bar "Chat at this table". Hidden folded and unfolded alike: with its
+ * window open (class "expanded"), the phone layout keeps the round button on the board with a
+ * caret pointing at the window (seen on a real table); in the desktop layout the bar was out of
+ * view with the chat open already. The unfolded window itself, its title bar and its input stay as the site
+ * shows them, as do other chat windows (private chats, the stack).
+ * Kept in the page and in its place, only out of sight: the shell's buttons press it, and the
+ * open window does not move.
+ */
+html.spt-chat:not(.spt-original) #chatbardock .chatwindowtype_table > .chatwindowcollapsed,
+html.spt-chat:not(.spt-original) #chatbardock .chatwindowtype_table > .chatwindowcollapsed *,
+html.spt-log:not(.spt-original) #chatbardock .chatwindowtype_tablelog > .chatwindowcollapsed,
+html.spt-log:not(.spt-original) #chatbardock .chatwindowtype_tablelog > .chatwindowcollapsed * {
+  visibility: hidden !important;
+}
+
+/*
+ * The site's page for one game (/gamepanel, spt-gamepanel). The shell has its own screen for it
+ * and shows the page only for one part of it or as reference, under a bar of its own: the
+ * site's fixed header (logo, search, account, and the bar with the game's name), its footer and
+ * its floating button for the general chat (the folded general chat window) are left out.
+ * Every element below was seen on the real page.
+ */
+html.spt-gamepanel:not(.spt-original) #menubar-holder,
+html.spt-gamepanel:not(.spt-original) #overall-footer,
+html.spt-gamepanel:not(.spt-original) #overall-footer-spacer,
+html.spt-gamepanel:not(.spt-original) #chatbardock .chatwindowtype_general.collapsed {
+  display: none !important;
+}
+/* The room the site keeps at the top of the page for that fixed header (110px on a phone). */
+html.spt-gamepanel:not(.spt-original) #overall-content {
+  padding-top: 0 !important;
+}
+
 /* On the page that wraps the table frame, the floating account button would cover the board. */
 html.spt-host:not(.spt-original) .bga-main-player-avatar-modal {
   display: none !important;

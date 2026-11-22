@@ -9,6 +9,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_ORIGINAL, false)
         set(value) = sp.edit().putBoolean(KEY_ORIGINAL, value).apply()
 
+    /** The language of the app's own texts; English until the user picks another, also on a phone set to Dutch. */
+    var language: Language
+        get() = Language.fromCode(sp.getString(KEY_LANGUAGE, null))
+        set(value) {
+            // Written at once: the activity is rebuilt right after, and reads it while it starts.
+            sp.edit().putString(KEY_LANGUAGE, value.code).commit()
+        }
+
     /** The user's choice to be told when it is their turn, which keeps the app running in the background. */
     var turnAlerts: Boolean
         get() = sp.getBoolean(KEY_TURN_ALERTS, false)
@@ -96,6 +104,7 @@ class Prefs(context: Context) {
         private const val KEY_HIDE_OFFERED = "hide_offered"
         private const val KEY_START_STRIKES = "start_strikes"
         private const val KEY_ORIGINAL = "original_view"
+        private const val KEY_LANGUAGE = "language"
         private const val KEY_TURN_ALERTS = "turn_alerts"
         private const val KEY_TURN_ALERTS_ASKED = "turn_alerts_asked"
     }

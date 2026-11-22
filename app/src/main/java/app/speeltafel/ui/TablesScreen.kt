@@ -1,7 +1,10 @@
 package app.speeltafel.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,21 +39,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.speeltafel.R
 import app.speeltafel.Site
+import app.speeltafel.TableFilter
 import app.speeltafel.TableItem
 import app.speeltafel.TablePlayer
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 /**
  * The user's tables as a native list, fed by the site's own "games in progress" page that stays
@@ -60,12 +69,29 @@ fun TablesScreen(
     tables: List<TableItem>,
     /** True while the list shown is the kept one and the site's page is still being read. */
     refreshing: Boolean,
+    /**
+     * The game the list is filtered on, "" for all. Kept by the caller: this screen leaves the
+     * composition whenever a table is open, and the choice must outlast that.
+     */
+    gameFilter: String,
+    onGameFilter: (String) -> Unit,
     onOpen: (TableItem) -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val mine = remember(tables) { tables.filter { it.myTurn } }
-    val others = remember(tables) { tables.filterNot { it.myTurn } }
+    val filter = remember(tables, gameFilter) { TableFilter.of(tables, gameFilter) }
+    val mine = remember(filter) { filter.shown.filter { it.myTurn } }
+    val others = remember(filter) { filter.shown.filterNot { it.myTurn } }
+    // A game that has no tables left in a freshly read list is no longer a choice: back to all.
+    // Only once that has lasted a while: on a reload of the page the list read from it was empty
+    // for about a second before the tables came back (seen on a real page), and without the wait
+    // that dropped the choice.
+    LaunchedEffect(gameFilter, filter.selected, refreshing) {
+        if (!refreshing && gameFilter.isNotEmpty() && filter.selected.isEmpty()) {
+            delay(FILTER_GONE_AFTER_MS)
+            onGameFilter("")
+        }
+    }
 
     Surface(
         // The page underneath must not receive touches meant for this screen.
@@ -108,11 +134,18 @@ fun TablesScreen(
             LazyVerticalGrid(
                 // One column on a phone, more on wider screens.
                 columns = GridCells.Adaptive(minSize = 320.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                contentPadding = PaddingValues(start = LIST_SIDE_PADDING, end = LIST_SIDE_PADDING, top = 4.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // Scrolls away with the list, as the filters on the games screen do: on a screen
+                // with little height (a phone on its side) it would otherwise take the room.
+                if (filter.options.isNotEmpty()) {
+                    item(key = "#filter", span = { GridItemSpan(maxLineSpan) }) {
+                        GameFilterRow(filter, total = tables.size, onSelect = onGameFilter)
+                    }
+                }
                 if (mine.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SectionHeader(stringResource(R.string.tables_my_turn), mine.size)
@@ -128,6 +161,79 @@ fun TablesScreen(
             }
         }
     }
+}
+
+/** How long a chosen game must be missing from a freshly read list before the choice is dropped. */
+private const val FILTER_GONE_AFTER_MS = 5_000L
+
+/** Room the list keeps at its sides, which the filter row scrolls through to the screen's edges. */
+private val LIST_SIDE_PADDING = 16.dp
+
+/**
+ * One chip for all tables and one per game, with how many tables each has, in a row that
+ * scrolls sideways. One choice at a time, as with the filters on the games screen.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GameFilterRow(filter: TableFilter, total: Int, onSelect: (String) -> Unit) {
+    // A choice made earlier may be far to the right; bring it into view on coming back.
+    val selectedChip = remember { BringIntoViewRequester() }
+    LaunchedEffect(filter.selected) {
+        if (filter.selected.isNotEmpty()) selectedChip.bringIntoView()
+    }
+    Row(
+        Modifier
+            .bleed(LIST_SIDE_PADDING)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = LIST_SIDE_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GameChip(stringResource(R.string.tables_all), total, selected = filter.selected.isEmpty()) { onSelect("") }
+        for (option in filter.options) {
+            val selected = option.game == filter.selected
+            GameChip(
+                option.game,
+                option.count,
+                selected = selected,
+                modifier = if (selected) Modifier.bringIntoViewRequester(selectedChip) else Modifier,
+            ) { onSelect(option.game) }
+        }
+    }
+}
+
+@Composable
+private fun GameChip(label: String, count: Int, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        label = {
+            Text(label, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                count.toString(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        },
+    )
+}
+
+/**
+ * Lets the content run [horizontal] past the sides of its slot, for a row that scrolls sideways
+ * inside a list with padding at its sides: the row then scrolls to the screen's edges.
+ */
+private fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedWidth) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val side = horizontal.roundToPx()
+    val placeable = measurable.measure(
+        constraints.copy(minWidth = constraints.maxWidth + 2 * side, maxWidth = constraints.maxWidth + 2 * side)
+    )
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-side, 0) }
 }
 
 @Composable
