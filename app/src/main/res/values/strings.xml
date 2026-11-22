@@ -65,8 +65,8 @@
 
     <string name="game_show_panels">Show player panels</string>
     <string name="game_show_board">Back to the board</string>
-    <string name="game_my_score">Your score: %1$s</string>
     <string name="game_more_players">+%1$d</string>
+    <string name="game_players">Players</string>
     <string name="game_bar_unfold">Show buttons</string>
     <string name="game_bar_fold">Hide buttons</string>
     <string name="game_next_table">Go to my next table</string>
@@ -82,8 +82,7 @@
     <string name="game_log">Game log</string>
     <string name="game_log_open">Open game log</string>
     <string name="game_log_close">Close game log</string>
-    <string name="game_log_show">Go to game log</string>
-    <string name="game_log_hide">Back to top</string>
+    <string name="game_log_show">Show game log</string>
     <string name="game_badge_many">99+</string>
     <string name="action_site_menu">BGA game menu</string>
     <string name="action_site_menu_hint">Shows BGA\'s own bar with the game menu, notes and full screen</string>

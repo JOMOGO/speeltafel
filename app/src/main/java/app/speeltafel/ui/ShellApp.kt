@@ -128,7 +128,6 @@ import app.speeltafel.BuildConfig
 import app.speeltafel.DisplayOption
 import app.speeltafel.DisplaySettings
 import app.speeltafel.Language
-import app.speeltafel.LogMode
 import app.speeltafel.NewGameFlow
 import app.speeltafel.NewGameView
 import app.speeltafel.PageError
@@ -146,7 +145,10 @@ import app.speeltafel.ShellState
 import app.speeltafel.SignInWindow
 import app.speeltafel.Site
 import app.speeltafel.SiteToast
+import app.speeltafel.TableBack
 import app.speeltafel.TableItem
+import app.speeltafel.TableStep
+import app.speeltafel.TableView
 import app.speeltafel.ToastButton
 import app.speeltafel.TurnAlerts
 import app.speeltafel.TurnCheckSchedule
@@ -332,18 +334,10 @@ fun ShellApp(
             state.error == null && !tableCover && !showTables && !showGames && !showNewGame &&
             state.loading && state.pageKind == PageKind.Unknown
 
-        // What the page is asked to show under the native table bars. Reset on leaving the table.
-        var panelsOpen by remember { mutableStateOf(false) }
+        // Whether the site's own menu bar is asked for on a table. Reset on leaving the table.
         var siteMenuOpen by remember { mutableStateOf(false) }
-        val setPanels = { open: Boolean ->
-            panelsOpen = open
-            browser.showPanels(open)
-        }
         LaunchedEffect(gameUi) {
-            if (!gameUi) {
-                panelsOpen = false
-                siteMenuOpen = false
-            }
+            if (!gameUi) siteMenuOpen = false
         }
 
         val selectTab = { target: Tab ->
@@ -369,19 +363,32 @@ fun ShellApp(
             opening = null
             browser.load(Site.TABLES)
         }
-        // The site's chat and log windows: their state is the page's own (the user can also
-        // close them inside the page), so it is read from the bridge's report, never kept here.
-        val chat = if (gameUi) state.game?.chat else null
-        val toggleChat = { chat?.let { browser.showChat(log = false, open = !it.chatOpen) }; Unit }
-        val toggleLog = { chat?.let { browser.showChat(log = true, open = !it.logOpen) }; Unit }
+        // The site's chat and log windows, and which part of the table the page shows (board,
+        // player panels, log column): their state is the page's own (the user can also close a
+        // window inside the page, and a reload shows the board), so it is read from the bridge's
+        // report, never kept here.
+        val tableGame = if (gameUi) state.game else null
+        val runSteps = { steps: List<TableStep> ->
+            for (step in steps) {
+                when (step) {
+                    TableStep.OpenChat -> browser.showChat(log = false, open = true)
+                    TableStep.CloseChat -> browser.showChat(log = false, open = false)
+                    TableStep.OpenLog -> browser.showChat(log = true, open = true)
+                    TableStep.CloseLog -> browser.showChat(log = true, open = false)
+                    TableStep.ShowPanels -> browser.showView(TableView.Panels)
+                    TableStep.ShowBoard -> browser.showView(TableView.Board)
+                }
+            }
+        }
+        val toggleChat = { tableGame?.let { runSteps(it.stepsForChat()) }; Unit }
+        val toggleLog = { tableGame?.let { runSteps(it.stepsForLog()) }; Unit }
+        val togglePanels = { tableGame?.let { runSteps(it.stepsForPanels()) }; Unit }
         val onTableBack = {
-            when {
-                chat?.chatOpen == true -> browser.showChat(log = false, open = false)
-                // Only the log window: in the site's desktop layout the log is part of the page,
-                // and the page can be scrolled there by hand too.
-                chat?.logOpen == true && chat.logMode == LogMode.Window -> browser.showChat(log = true, open = false)
-                panelsOpen -> setPanels(false)
-                else -> leaveTable()
+            when (tableGame?.backStep() ?: TableBack.Leave) {
+                TableBack.CloseChat -> browser.showChat(log = false, open = false)
+                TableBack.CloseLog -> browser.showChat(log = true, open = false)
+                TableBack.ShowBoard -> browser.showView(TableView.Board)
+                TableBack.Leave -> leaveTable()
             }
         }
 
@@ -476,8 +483,8 @@ fun ShellApp(
         LaunchedEffect(flow.sheet, menuPart, flow.busy) {
             if (flow.sheet != null && !flow.busy && menuPart != flow.sheet) flow = flow.copy(sheet = null)
         }
-        // 4. On a table: first close the site's chat or log, then from the player panels to the
-        // board, then leave the table.
+        // 4. On a table: first close the site's chat or log (a window, or the log column shown in
+        // place of the board), then from the player panels to the board, then leave the table.
         BackHandler(enabled = gameUi || tableCover) { onTableBack() }
         // 5. In the sign-in window: back within it, then out of it.
         BackHandler(enabled = state.signInWindow != null) {
@@ -531,9 +538,8 @@ fun ShellApp(
                         gameUi && oneBar -> GameWideBar(
                             game = state.game,
                             gameTitle = gameTitle,
-                            panelsOpen = panelsOpen,
                             onBack = onTableBack,
-                            onTogglePanels = { setPanels(!panelsOpen) },
+                            onTogglePanels = togglePanels,
                             onChat = toggleChat,
                             onLog = toggleLog,
                             onMore = { showMore = true },
@@ -543,9 +549,8 @@ fun ShellApp(
                         gameUi -> GameTopBar(
                             game = state.game,
                             gameTitle = gameTitle,
-                            panelsOpen = panelsOpen,
                             onBack = onTableBack,
-                            onTogglePanels = { setPanels(!panelsOpen) },
+                            onTogglePanels = togglePanels,
                             onChat = toggleChat,
                             onLog = toggleLog,
                             onMore = { showMore = true },

@@ -89,22 +89,21 @@ import app.speeltafel.TableItem
 
 /*
  * Room in the table header: back takes 48 dp, chat, log and "more" 40 dp each (168 dp in all).
- * The player strip overlaps its avatars: about 90 dp with three players and a one-digit score
- * (measured), about 110 dp with four players and a two-digit score. STRIP_ALL_PLAYERS is the
- * knob if the title gets too little room.
+ * The player strip overlaps its avatars; it was measured at about 90 dp with three players and
+ * the user's score after them, so without the score it takes less. STRIP_ALL_PLAYERS is the knob
+ * if the title gets too little room.
  */
 
 /**
  * Top of the table screen on a tall screen (a phone upright, a tablet), one row high so the board
- * gets the room: the game, whose turn it is with the clock, the players as small avatars with the
- * active ones lit, and the user's own score. Tapping the avatars shows the site's player panels in
- * place of the board, and back. Replaces the site's own top bar.
+ * gets the room: the game, whose turn it is with the clock, and the players as small avatars with
+ * the active ones lit. Tapping the avatars shows the site's player panels in place of the board,
+ * and back. Replaces the site's own top bar.
  */
 @Composable
 fun GameTopBar(
     game: GameState?,
     gameTitle: String,
-    panelsOpen: Boolean,
     onBack: () -> Unit,
     onTogglePanels: () -> Unit,
     onChat: () -> Unit,
@@ -121,7 +120,7 @@ fun GameTopBar(
             BackButton(onBack)
             GameTitle(game, gameTitle, Modifier.weight(1f))
             if (game != null && game.players.isNotEmpty()) {
-                PlayerStrip(game, panelsOpen, onTogglePanels)
+                PlayerStrip(game, onTogglePanels)
             }
             ChatButtons(game?.chat ?: ChatState.None, onChat, onLog)
             MoreButton(onMore)
@@ -181,15 +180,14 @@ fun GameActionBar(
 /**
  * The whole table header on a low screen (a phone on its side), as one bar over the full width so
  * the board keeps all the height there is: back, the game, the status text with its buttons, the
- * players (in the site's phone layout only; its desktop layout shows its own panels beside the
- * board) and "more". With a status bar the shell cannot draw, the middle stays empty and the page
- * shows its own.
+ * players as avatars (a tap shows the site's player panels in place of the board,
+ * in either of the site's layouts), chat, log and "more". With a status bar the shell cannot draw,
+ * the middle stays empty and the page shows its own.
  */
 @Composable
 fun GameWideBar(
     game: GameState?,
     gameTitle: String,
-    panelsOpen: Boolean,
     onBack: () -> Unit,
     onTogglePanels: () -> Unit,
     onChat: () -> Unit,
@@ -213,8 +211,8 @@ fun GameWideBar(
                     WideStatus(bar, myTurn, onAction, onNextTable)
                 }
             }
-            if (game != null && game.mobile && game.players.isNotEmpty()) {
-                PlayerStrip(game, panelsOpen, onTogglePanels)
+            if (game != null && game.players.isNotEmpty()) {
+                PlayerStrip(game, onTogglePanels)
             }
             ChatButtons(game?.chat ?: ChatState.None, onChat, onLog)
             MoreButton(onMore)
@@ -272,8 +270,8 @@ private fun MoreButton(onMore: () -> Unit) {
 
 /**
  * The table chat and the game log, each only when the page has it. Each press opens or closes
- * the site's own window (or, for a log that is a column of the page, scrolls to it and back);
- * a tint says it is open, by the page's own account.
+ * the site's own window (or, for a log that is a column of the page, shows it in place of the
+ * board and the board again); a tint says it is open, by the page's own account.
  */
 @Composable
 private fun ChatButtons(chat: ChatState, onChat: () -> Unit, onLog: () -> Unit) {
@@ -299,7 +297,7 @@ private fun ChatButtons(chat: ChatState, onChat: () -> Unit, onLog: () -> Unit) 
             description = stringResource(R.string.game_log),
             clickLabel = stringResource(
                 when {
-                    column && chat.logOpen -> R.string.game_log_hide
+                    column && chat.logOpen -> R.string.game_show_board
                     column -> R.string.game_log_show
                     chat.logOpen -> R.string.game_log_close
                     else -> R.string.game_log_open
@@ -406,23 +404,27 @@ private const val STRIP_ALL_PLAYERS = 4
 private const val STRIP_MAX_ACTIVE = 3
 
 /**
- * The players as small overlapping avatars, the ones to move lit and the rest dimmed, followed by
- * the user's own score. Only the user's own: the site's player panels have everyone's. In the
- * site's phone layout a tap shows those panels in place of the board, and a tint says they are
- * showing; in its desktop layout they are in view beside the board already and the strip does
- * nothing.
+ * The players as small overlapping avatars, the ones to move lit and the rest dimmed. No scores:
+ * the site's player panels have those. A tap shows the panels in place of the board (in the
+ * site's phone layout and in its desktop layout alike), and a tint says they are showing; another
+ * tap shows the board again.
  */
 @Composable
-private fun PlayerStrip(game: GameState, panelsOpen: Boolean, onTogglePanels: () -> Unit) {
+private fun PlayerStrip(game: GameState, onTogglePanels: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val players = game.players
     val shown = if (players.size <= STRIP_ALL_PLAYERS) players else players.filter { it.active }.take(STRIP_MAX_ACTIVE)
     val hidden = players.size - shown.size
-    // A spectator has no score of their own.
-    val myScore = players.firstOrNull { it.id == game.me && !game.spectator }?.score.orEmpty()
     val shape = RoundedCornerShape(20.dp)
-    var modifier = Modifier.padding(horizontal = 2.dp).height(40.dp).clip(shape)
-    if (game.mobile) {
+    // The strip's own name, for screen readers and for tools that look for the app's own parts.
+    val description = stringResource(R.string.game_players)
+    var modifier = Modifier
+        .padding(horizontal = 2.dp)
+        .height(40.dp)
+        .clip(shape)
+        .semantics(mergeDescendants = true) { contentDescription = description }
+    if (game.panelsToggle) {
+        val panelsOpen = game.panelsOpen
         if (panelsOpen) modifier = modifier.background(scheme.secondaryContainer, shape)
         modifier = modifier.clickable(
             onClickLabel = stringResource(if (panelsOpen) R.string.game_show_board else R.string.game_show_panels),
@@ -457,18 +459,6 @@ private fun PlayerStrip(game: GameState, panelsOpen: Boolean, onTogglePanels: ()
                 style = MaterialTheme.typography.labelLarge,
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 10.dp),
-            )
-        }
-        if (myScore.isNotEmpty()) {
-            val description = stringResource(R.string.game_my_score, myScore)
-            Text(
-                myScore,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .semantics { contentDescription = description },
             )
         }
     }

@@ -138,6 +138,30 @@ enum class NextKind {
 enum class LogMode { None, Window, Column }
 
 /**
+ * Which part of the table the page shows under the native bars, one at a time: the board, the
+ * site's player panels, or the log (only where the log is a column of the page, the site's
+ * desktop layout). Kept by the bridge and read from its report.
+ */
+enum class TableView {
+    Board, Panels, Log;
+
+    companion object {
+        /** Anything but the bridge's known answers, a missing field included, is the board. */
+        fun fromBridge(value: String): TableView = when (value) {
+            "panels" -> Panels
+            "log" -> Log
+            else -> Board
+        }
+    }
+}
+
+/** What back does on a table, in this order: close the chat, close the log, show the board, leave. */
+enum class TableBack { CloseChat, CloseLog, ShowBoard, Leave }
+
+/** One command to the page for a tap on the table header's Chat, Log or avatars (see [GameState]). */
+enum class TableStep { OpenChat, CloseChat, OpenLog, CloseLog, ShowPanels, ShowBoard }
+
+/**
  * The table chat and the game log as the bridge found them, for the shell's Chat and Log
  * buttons. Each button is only shown for what was found. [unread] is the site's count of new
  * chat messages, 0 when it shows none.
@@ -151,7 +175,7 @@ data class ChatState(
 ) {
     val log: Boolean get() = logMode != LogMode.None
 
-    /** The chat or the log is open (for a log column: scrolled into view). */
+    /** The chat or the log is open (for a log column: shown in place of the board). */
     val anyOpen: Boolean get() = chatOpen || logOpen
 
     companion object {
@@ -191,16 +215,76 @@ data class GameState(
     val bar: StatusBar,
     /**
      * The site's layout for this table: [mobile] stacks the player panels above the board,
-     * [desktop] puts them beside it. The shell lists the players itself only in the first.
+     * [desktop] puts them in a column beside it. In both the shell shows the board alone and
+     * puts the panels (and, in the second, the log) in its place on request ([view]).
      */
     val mobile: Boolean,
     val desktop: Boolean,
     /** False while the site still covers the table with its own loading screen. */
     val ready: Boolean,
     val chat: ChatState = ChatState.None,
+    val view: TableView = TableView.Board,
 ) {
     /** True when the page is in a layout the native table screen has a form for. */
     val supported: Boolean get() = mobile || desktop
+
+    /** The player panels show in place of the board. */
+    val panelsOpen: Boolean get() = view == TableView.Panels
+
+    /** The avatars in the header switch between the board and the player panels. */
+    val panelsToggle: Boolean get() = supported && players.isNotEmpty()
+
+    /*
+     * A tap on Chat, Log or the avatars opens or closes that one. In the site's desktop layout
+     * they are also open one at a time, so the header never has two of its buttons tinted and the
+     * chat window does not cover the log or the panels shown in place of the board: a tap on a
+     * closed one first closes whatever else is open (the log view and the panels replace each
+     * other by themselves). The phone layout keeps the plain toggles it always had.
+     */
+
+    /** The commands for a tap on Chat. */
+    fun stepsForChat(): List<TableStep> = when {
+        chat.chatOpen -> listOf(TableStep.CloseChat)
+        !desktop -> listOf(TableStep.OpenChat)
+        else -> buildList {
+            if (chat.logOpen && chat.logMode == LogMode.Window) add(TableStep.CloseLog)
+            if (view != TableView.Board) add(TableStep.ShowBoard)
+            add(TableStep.OpenChat)
+        }
+    }
+
+    /** The commands for a tap on Log. */
+    fun stepsForLog(): List<TableStep> = when {
+        chat.logOpen -> listOf(TableStep.CloseLog)
+        !desktop -> listOf(TableStep.OpenLog)
+        else -> buildList {
+            if (chat.chatOpen) add(TableStep.CloseChat)
+            if (panelsOpen && chat.logMode == LogMode.Window) add(TableStep.ShowBoard)
+            add(TableStep.OpenLog)
+        }
+    }
+
+    /** The commands for a tap on the avatars. */
+    fun stepsForPanels(): List<TableStep> = when {
+        panelsOpen -> listOf(TableStep.ShowBoard)
+        !desktop -> listOf(TableStep.ShowPanels)
+        else -> buildList {
+            if (chat.chatOpen) add(TableStep.CloseChat)
+            if (chat.logOpen && chat.logMode == LogMode.Window) add(TableStep.CloseLog)
+            add(TableStep.ShowPanels)
+        }
+    }
+
+    /**
+     * What back does now: first close what is open over or in place of the board (the chat
+     * window, the log as a window or as the view, the panels), then leave the table.
+     */
+    fun backStep(): TableBack = when {
+        chat.chatOpen -> TableBack.CloseChat
+        chat.logOpen -> TableBack.CloseLog
+        view != TableView.Board -> TableBack.ShowBoard
+        else -> TableBack.Leave
+    }
 
     companion object {
         fun fromJson(o: JSONObject): GameState {
@@ -239,6 +323,7 @@ data class GameState(
                 desktop = o.optBoolean("desktop"),
                 ready = o.optBoolean("ready", true),
                 chat = ChatState.fromJson(o.optJSONObject("chat")),
+                view = TableView.fromBridge(o.optString("view")),
             )
         }
     }
