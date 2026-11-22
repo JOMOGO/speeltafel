@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.speeltafel.DisplayOption
+import app.speeltafel.DisplaySettings
 import app.speeltafel.R
 import app.speeltafel.Site
 import app.speeltafel.TableFilter
@@ -75,6 +77,8 @@ fun TablesScreen(
      */
     gameFilter: String,
     onGameFilter: (String) -> Unit,
+    /** The user's display switches (More → Display). */
+    display: DisplaySettings,
     onOpen: (TableItem) -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
@@ -82,6 +86,7 @@ fun TablesScreen(
     val filter = remember(tables, gameFilter) { TableFilter.of(tables, gameFilter) }
     val mine = remember(filter) { filter.shown.filter { it.myTurn } }
     val others = remember(filter) { filter.shown.filterNot { it.myTurn } }
+    val showPlayers = display[DisplayOption.TablePlayers]
     // A game that has no tables left in a freshly read list is no longer a choice: back to all.
     // Only once that has lasted a while: on a reload of the page the list read from it was empty
     // for about a second before the tables came back (seen on a real page), and without the wait
@@ -150,13 +155,13 @@ fun TablesScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SectionHeader(stringResource(R.string.tables_my_turn), mine.size)
                     }
-                    items(mine, key = { it.id }) { TableCard(it, onClick = { onOpen(it) }) }
+                    items(mine, key = { it.id }) { TableCard(it, showPlayers, onClick = { onOpen(it) }) }
                 }
                 if (others.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         SectionHeader(stringResource(R.string.tables_waiting), others.size)
                     }
-                    items(others, key = { it.id }) { TableCard(it, onClick = { onOpen(it) }) }
+                    items(others, key = { it.id }) { TableCard(it, showPlayers, onClick = { onOpen(it) }) }
                 }
             }
         }
@@ -253,7 +258,7 @@ private fun SectionHeader(title: String, count: Int) {
 }
 
 @Composable
-private fun TableCard(table: TableItem, onClick: () -> Unit) {
+private fun TableCard(table: TableItem, showPlayers: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
@@ -331,7 +336,8 @@ private fun TableCard(table: TableItem, onClick: () -> Unit) {
                 }
             }
         }
-        if (table.players.isNotEmpty()) {
+        // The divider goes with the row: switched off, the card ends under its own text.
+        if (showPlayers && table.players.isNotEmpty()) {
             HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
             Row(
                 Modifier

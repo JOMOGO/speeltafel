@@ -28,12 +28,21 @@ class MainActivity : ComponentActivity() {
         recreate()
     }
 
+    /** Stores a display switch and shows the change at once. */
+    private fun setDisplay(option: DisplayOption, on: Boolean) {
+        Prefs(this).setDisplay(option, on)
+        browser.state.display = browser.state.display.with(option, on)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         val prefs = Prefs(this)
-        val state = ShellState().apply { originalView = prefs.originalView }
+        val state = ShellState().apply {
+            originalView = prefs.originalView
+            display = prefs.display
+        }
         alerts = TurnAlerts(this, state, prefs)
         browser = Browser(this, state, prefs, alerts)
         // adb shell am start -n app.speeltafel/.MainActivity --ez observe true
@@ -43,7 +52,9 @@ class MainActivity : ComponentActivity() {
         // The app opens on the user's tables; logged out, the site sends that to its login page.
         if (!restored) browser.load(Site.TABLES)
 
-        setContent { ShellApp(browser, alerts, language = prefs.language, onLanguage = ::setLanguage) }
+        setContent {
+            ShellApp(browser, alerts, language = prefs.language, onLanguage = ::setLanguage, onDisplay = ::setDisplay)
+        }
     }
 
     override fun onStart() {

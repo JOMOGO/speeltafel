@@ -808,6 +808,9 @@ class ShellState {
     /** The user's switch to leave the page untouched. */
     var originalView by mutableStateOf(false)
 
+    /** The user's switches for what the app's own screens show (More → Display). */
+    var display by mutableStateOf(DisplaySettings())
+
     /** Last diagnostics report from the bridge, pretty-printed JSON. */
     var probe by mutableStateOf<String?>(null)
 

@@ -44,8 +44,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -68,6 +71,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -102,9 +106,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -118,6 +125,8 @@ import app.speeltafel.Auth
 import app.speeltafel.BarAction
 import app.speeltafel.Browser
 import app.speeltafel.BuildConfig
+import app.speeltafel.DisplayOption
+import app.speeltafel.DisplaySettings
 import app.speeltafel.Language
 import app.speeltafel.LogMode
 import app.speeltafel.NewGameFlow
@@ -154,10 +163,16 @@ private enum class Tab(val label: Int, val icon: ImageVector) {
 
 /**
  * [language] is the language the app's own texts are in; [onLanguage] switches to another, which
- * rebuilds the activity.
+ * rebuilds the activity. [onDisplay] stores one of the display switches and shows it at once.
  */
 @Composable
-fun ShellApp(browser: Browser, alerts: TurnAlerts, language: Language, onLanguage: (Language) -> Unit) {
+fun ShellApp(
+    browser: Browser,
+    alerts: TurnAlerts,
+    language: Language,
+    onLanguage: (Language) -> Unit,
+    onDisplay: (DisplayOption, Boolean) -> Unit,
+) {
     val state = browser.state
     SpeeltafelTheme {
         val view = LocalView.current
@@ -189,6 +204,7 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts, language: Language, onLanguag
         var showMore by remember { mutableStateOf(false) }
         var showDiagnostics by remember { mutableStateOf(false) }
         var chooseLanguage by remember { mutableStateOf(false) }
+        var showDisplay by remember { mutableStateOf(false) }
 
         val path = remember(state.url) { Uri.parse(state.url).path.orEmpty() }
         // There is no address bar, so the shell says so whenever the page is not the game site
@@ -588,6 +604,7 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts, language: Language, onLanguag
                                     refreshing = !state.tablesFresh,
                                     gameFilter = tableGameFilter,
                                     onGameFilter = { tableGameFilter = it },
+                                    display = state.display,
                                     onOpen = {
                                         opening = it
                                         browser.openTable(it)
@@ -743,6 +760,10 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts, language: Language, onLanguag
                     showMore = false
                     alerts.openBackgroundNotificationSettings()
                 },
+                onDisplay = {
+                    showMore = false
+                    showDisplay = true
+                },
                 onOriginalChange = browser::setOriginalView,
                 language = language,
                 onLanguage = {
@@ -763,6 +784,13 @@ fun ShellApp(browser: Browser, alerts: TurnAlerts, language: Language, onLanguag
                     onLanguage(it)
                 },
                 onDismiss = { chooseLanguage = false },
+            )
+        }
+        if (showDisplay) {
+            DisplayDialog(
+                display = state.display,
+                onChange = onDisplay,
+                onDismiss = { showDisplay = false },
             )
         }
         if (chooseWay) {
@@ -1070,6 +1098,95 @@ private fun languageName(language: Language): Int = when (language) {
     Language.Dutch -> R.string.language_dutch
 }
 
+/**
+ * The display switches, one row each, in the same form as the choice of language. A switch takes
+ * effect at once; the dialog stays open so the next one can be set too.
+ */
+@Composable
+private fun DisplayDialog(display: DisplaySettings, onChange: (DisplayOption, Boolean) -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } } // a tap beside the dialog closes it
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.widthIn(max = 520.dp).pointerInput(Unit) { detectTapGestures { } },
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shadowElevation = 6.dp,
+            ) {
+                Column(Modifier.padding(top = 24.dp, bottom = 8.dp)) {
+                    Text(
+                        stringResource(R.string.display_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.display_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Column(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        for (option in DisplayOption.entries) {
+                            SwitchOption(
+                                checked = display[option],
+                                title = stringResource(option.title),
+                                body = stringResource(option.hint),
+                                onChange = { onChange(option, it) },
+                            )
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One switch to set, in the form of [WayOption]: the whole row is the switch. */
+@Composable
+private fun SwitchOption(checked: Boolean, title: String, body: String, onChange: (Boolean) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = scheme.surface,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+    ) {
+        Row(
+            Modifier
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(body, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = checked, onCheckedChange = null)
+        }
+    }
+}
+
 /** One of the ways to choose from; [settings] are shown under its text while it is the selected one. */
 @Composable
 private fun WayOption(
@@ -1228,6 +1345,7 @@ private fun MoreSheet(
     onTurnAlerts: (Boolean) -> Unit,
     onChooseWay: () -> Unit,
     onHideActiveNotice: () -> Unit,
+    onDisplay: () -> Unit,
     onOriginalChange: (Boolean) -> Unit,
     language: Language,
     onLanguage: () -> Unit,
@@ -1317,6 +1435,12 @@ private fun MoreSheet(
                 )
             }
             ListItem(
+                headlineContent = { Text(stringResource(R.string.display)) },
+                supportingContent = { Text(stringResource(R.string.display_row_hint)) },
+                leadingContent = { Icon(painterResource(R.drawable.ic_display), contentDescription = null) },
+                modifier = Modifier.clickable(onClick = onDisplay),
+            )
+            ListItem(
                 headlineContent = { Text(stringResource(R.string.action_original)) },
                 supportingContent = { Text(stringResource(R.string.action_original_hint)) },
                 trailingContent = { Switch(checked = state.originalView, onCheckedChange = onOriginalChange) },
@@ -1393,22 +1517,46 @@ private fun DiagnosticsDialog(
                 )
             },
         ) { padding: PaddingValues ->
-            Column(
-                Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {
-                    Text(
-                        report,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        modifier = Modifier.padding(12.dp),
-                    )
+            ReportLines(report, Modifier.padding(padding).fillMaxSize())
+        }
+    }
+}
+
+/**
+ * A long report as a list of lines, of which only those in view are laid out: drawn as one text,
+ * a long report kept the main thread busy. The lines keep one column width, so the whole report
+ * scrolls sideways together; a line longer than [REPORT_MAX_COLUMNS] wraps instead. Lines can be
+ * selected, but only those in view at the same time.
+ */
+@Composable
+private fun ReportLines(report: String, modifier: Modifier = Modifier) {
+    val lines = remember(report) { report.lines() }
+    val longest = remember(lines) { lines.maxOfOrNull { it.length } ?: 0 }
+    val style = LocalTextStyle.current.merge(TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp))
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Every character of a monospaced font is as wide as the next; measured over ten for accuracy.
+    val charWidth = remember(measurer, density) {
+        with(density) { (measurer.measure("0".repeat(10), style).size.width / 10f).toDp() }
+    }
+    BoxWithConstraints(modifier) {
+        // Two characters to spare for the few that are wider than a digit.
+        val columns = minOf(longest, REPORT_MAX_COLUMNS) + 2
+        val width = maxOf(maxWidth, charWidth * columns + REPORT_PADDING * 2)
+        Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) {
+            SelectionContainer {
+                LazyColumn(
+                    modifier = Modifier.width(width).fillMaxHeight(),
+                    contentPadding = PaddingValues(REPORT_PADDING),
+                ) {
+                    items(lines) { line -> Text(line, style = style) }
                 }
             }
         }
     }
 }
+
+/** Lines of the report longer than this wrap rather than widen the whole list. */
+private const val REPORT_MAX_COLUMNS = 300
+
+private val REPORT_PADDING = 12.dp
