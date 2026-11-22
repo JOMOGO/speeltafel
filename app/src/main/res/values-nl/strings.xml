@@ -63,6 +63,7 @@
     <string name="game_show_panels">Toon spelerspanelen</string>
     <string name="game_show_board">Terug naar het bord</string>
     <string name="game_more_players">+%1$d</string>
+    <string name="game_players">Spelers</string>
     <string name="game_bar_unfold">Toon knoppen</string>
     <string name="game_bar_fold">Verberg knoppen</string>
     <string name="game_next_table">Naar mijn volgende tafel</string>

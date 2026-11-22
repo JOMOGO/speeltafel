@@ -416,7 +416,13 @@ private fun PlayerStrip(game: GameState, onTogglePanels: () -> Unit) {
     val shown = if (players.size <= STRIP_ALL_PLAYERS) players else players.filter { it.active }.take(STRIP_MAX_ACTIVE)
     val hidden = players.size - shown.size
     val shape = RoundedCornerShape(20.dp)
-    var modifier = Modifier.padding(horizontal = 2.dp).height(40.dp).clip(shape)
+    // The strip's own name, for screen readers and for tools that look for the app's own parts.
+    val description = stringResource(R.string.game_players)
+    var modifier = Modifier
+        .padding(horizontal = 2.dp)
+        .height(40.dp)
+        .clip(shape)
+        .semantics(mergeDescendants = true) { contentDescription = description }
     if (game.panelsToggle) {
         val panelsOpen = game.panelsOpen
         if (panelsOpen) modifier = modifier.background(scheme.secondaryContainer, shape)

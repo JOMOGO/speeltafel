@@ -235,15 +235,17 @@ data class GameState(
     val panelsToggle: Boolean get() = supported && players.isNotEmpty()
 
     /*
-     * The chat, the log and the player panels are open one at a time, so the header never has two
-     * of its buttons tinted and none covers another. A tap on an open one closes it; a tap on a
-     * closed one first closes whatever else is open. A log that is the page's view (the desktop
-     * layout) and the panels replace each other by themselves.
+     * A tap on Chat, Log or the avatars opens or closes that one. In the site's desktop layout
+     * they are also open one at a time, so the header never has two of its buttons tinted and the
+     * chat window does not cover the log or the panels shown in place of the board: a tap on a
+     * closed one first closes whatever else is open (the log view and the panels replace each
+     * other by themselves). The phone layout keeps the plain toggles it always had.
      */
 
     /** The commands for a tap on Chat. */
     fun stepsForChat(): List<TableStep> = when {
         chat.chatOpen -> listOf(TableStep.CloseChat)
+        !desktop -> listOf(TableStep.OpenChat)
         else -> buildList {
             if (chat.logOpen && chat.logMode == LogMode.Window) add(TableStep.CloseLog)
             if (view != TableView.Board) add(TableStep.ShowBoard)
@@ -254,6 +256,7 @@ data class GameState(
     /** The commands for a tap on Log. */
     fun stepsForLog(): List<TableStep> = when {
         chat.logOpen -> listOf(TableStep.CloseLog)
+        !desktop -> listOf(TableStep.OpenLog)
         else -> buildList {
             if (chat.chatOpen) add(TableStep.CloseChat)
             if (panelsOpen && chat.logMode == LogMode.Window) add(TableStep.ShowBoard)
@@ -264,6 +267,7 @@ data class GameState(
     /** The commands for a tap on the avatars. */
     fun stepsForPanels(): List<TableStep> = when {
         panelsOpen -> listOf(TableStep.ShowBoard)
+        !desktop -> listOf(TableStep.ShowPanels)
         else -> buildList {
             if (chat.chatOpen) add(TableStep.CloseChat)
             if (chat.logOpen && chat.logMode == LogMode.Window) add(TableStep.CloseLog)

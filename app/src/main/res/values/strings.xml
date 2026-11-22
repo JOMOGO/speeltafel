@@ -65,6 +65,7 @@
     <string name="game_show_panels">Show player panels</string>
     <string name="game_show_board">Back to the board</string>
     <string name="game_more_players">+%1$d</string>
+    <string name="game_players">Players</string>
     <string name="game_bar_unfold">Show buttons</string>
     <string name="game_bar_fold">Hide buttons</string>
     <string name="game_next_table">Go to my next table</string>

@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * Which part of a table the page shows (board, player panels, log column), as the bridge reports
- * it, what a tap on the avatars, Chat or Log asks for (one open at a time), and what back does.
+ * it, what a tap on the avatars, Chat or Log asks for (one open at a time in the desktop layout,
+ * plain toggles in the phone layout), and what back does.
  */
 class TableViewTest {
     private val players = """[{"id":"1","name":"a"},{"id":"2","name":"b"}]"""
@@ -75,16 +76,33 @@ class TableViewTest {
         assertEquals(listOf(TableStep.CloseChat), game("desktop", "board", chatOpen).stepsForChat())
         // Chat from the log column or the panels shows the board under the chat window.
         assertEquals(listOf(TableStep.ShowBoard, TableStep.OpenChat), game("desktop", "log", desktopLogShown).stepsForChat())
-        assertEquals(listOf(TableStep.ShowBoard, TableStep.OpenChat), game("mobile", "panels", phoneChat).stepsForChat())
+        assertEquals(listOf(TableStep.ShowBoard, TableStep.OpenChat), game("desktop", "panels", desktopChat).stepsForChat())
         assertEquals(listOf(TableStep.OpenChat), game("desktop", "board", desktopChat).stepsForChat())
     }
 
     @Test
-    fun oneOpenAtATimeWithALogWindow() {
+    fun oneOpenAtATimeWithALogWindowInTheDesktopLayout() {
+        // A desktop layout that offers the log as a window after all.
         val logOpen = """{"chat":true,"chatOpen":false,"log":true,"logMode":"window","logOpen":true}"""
-        assertEquals(listOf(TableStep.CloseLog, TableStep.OpenChat), game("mobile", "board", logOpen).stepsForChat())
-        assertEquals(listOf(TableStep.CloseLog, TableStep.ShowPanels), game("mobile", "board", logOpen).stepsForPanels())
-        assertEquals(listOf(TableStep.ShowBoard, TableStep.OpenLog), game("mobile", "panels", phoneChat).stepsForLog())
+        val logClosed = """{"chat":true,"chatOpen":false,"log":true,"logMode":"window","logOpen":false}"""
+        assertEquals(listOf(TableStep.CloseLog, TableStep.OpenChat), game("desktop", "board", logOpen).stepsForChat())
+        assertEquals(listOf(TableStep.CloseLog, TableStep.ShowPanels), game("desktop", "board", logOpen).stepsForPanels())
+        assertEquals(listOf(TableStep.ShowBoard, TableStep.OpenLog), game("desktop", "panels", logClosed).stepsForLog())
+        assertEquals(listOf(TableStep.CloseLog), game("desktop", "board", logOpen).stepsForLog())
+    }
+
+    @Test
+    fun thePhoneLayoutKeepsPlainToggles() {
+        val chatOpen = """{"chat":true,"chatOpen":true,"log":true,"logMode":"window","logOpen":false}"""
+        val logOpen = """{"chat":true,"chatOpen":false,"log":true,"logMode":"window","logOpen":true}"""
+        // Nothing else is closed or shown on the way, as before.
+        assertEquals(listOf(TableStep.OpenChat), game("mobile", "panels", phoneChat).stepsForChat())
+        assertEquals(listOf(TableStep.OpenChat), game("mobile", "board", logOpen).stepsForChat())
+        assertEquals(listOf(TableStep.OpenLog), game("mobile", "panels", phoneChat).stepsForLog())
+        assertEquals(listOf(TableStep.OpenLog), game("mobile", "board", chatOpen).stepsForLog())
+        assertEquals(listOf(TableStep.ShowPanels), game("mobile", "board", chatOpen).stepsForPanels())
+        assertEquals(listOf(TableStep.ShowPanels), game("mobile", "board", logOpen).stepsForPanels())
+        assertEquals(listOf(TableStep.CloseChat), game("mobile", "board", chatOpen).stepsForChat())
         assertEquals(listOf(TableStep.CloseLog), game("mobile", "board", logOpen).stepsForLog())
     }
 
