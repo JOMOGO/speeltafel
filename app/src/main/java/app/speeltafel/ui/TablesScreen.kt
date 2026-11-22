@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +48,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -57,40 +59,44 @@ import app.speeltafel.Site
 import app.speeltafel.TableFilter
 import app.speeltafel.TableItem
 import app.speeltafel.TablePlayer
+import app.speeltafel.TablesContent
+import app.speeltafel.TablesView
 import coil.compose.AsyncImage
-import kotlinx.coroutines.delay
 
 /**
  * The user's tables as a native list, fed by the site's own "games in progress" page that stays
  * loaded underneath. Tables waiting for the user come first.
+ *
+ * The list on screen is the last one taken from the page. Reading the page again (back from a
+ * table, Refresh, back to this tab) leaves it as it is under a thin bar; when the new list comes,
+ * only what changed moves, as every card and heading has a key of its own.
  */
 @Composable
 fun TablesScreen(
+    /** The list the shell has; see [TablesView.of] for [known] and [fresh]. */
     tables: List<TableItem>,
-    /** True while the list shown is the kept one and the site's page is still being read. */
-    refreshing: Boolean,
+    known: Boolean,
+    fresh: Boolean,
     /**
      * The game the list is filtered on, "" for all. Kept by the caller: this screen leaves the
      * composition whenever a table is open, and the choice must outlast that.
      */
     gameFilter: String,
     onGameFilter: (String) -> Unit,
+    /** Kept by the caller for the same reason, so the list is where it was on coming back. */
+    grid: LazyGridState,
     onOpen: (TableItem) -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val filter = remember(tables, gameFilter) { TableFilter.of(tables, gameFilter) }
+    val view = remember(tables, known, fresh, gameFilter) { TablesView.of(tables, known, fresh, gameFilter) }
+    val filter = view.filter
     val mine = remember(filter) { filter.shown.filter { it.myTurn } }
     val others = remember(filter) { filter.shown.filterNot { it.myTurn } }
-    // A game that has no tables left in a freshly read list is no longer a choice: back to all.
-    // Only once that has lasted a while: on a reload of the page the list read from it was empty
-    // for about a second before the tables came back (seen on a real page), and without the wait
-    // that dropped the choice.
-    LaunchedEffect(gameFilter, filter.selected, refreshing) {
-        if (!refreshing && gameFilter.isNotEmpty() && filter.selected.isEmpty()) {
-            delay(FILTER_GONE_AFTER_MS)
-            onGameFilter("")
-        }
+    // A game that has no tables left in a list just taken from the page is no longer a choice:
+    // back to all. A page that is still drawing its list never gets that far (see TableRead).
+    LaunchedEffect(view.dropChoice) {
+        if (view.dropChoice) onGameFilter("")
     }
 
     Surface(
@@ -115,30 +121,36 @@ fun TablesScreen(
             }
             // Room is always kept for the line, so the list does not jump when a refresh ends.
             Box(Modifier.fillMaxWidth().height(3.dp)) {
-                if (refreshing && tables.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxSize())
+                if (view.refreshing) LinearProgressIndicator(Modifier.fillMaxSize())
             }
-            if (tables.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (refreshing) {
-                        CircularProgressIndicator()
-                    } else {
+            when (view.content) {
+                TablesContent.Loading -> {
+                    LoadingPlaceholder()
+                    return@Column
+                }
+                TablesContent.Empty -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             stringResource(R.string.tables_none),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    return@Column
                 }
-                return@Column
+                TablesContent.List -> Unit
             }
             LazyVerticalGrid(
                 // One column on a phone, more on wider screens.
                 columns = GridCells.Adaptive(minSize = 320.dp),
+                state = grid,
                 contentPadding = PaddingValues(start = LIST_SIDE_PADDING, end = LIST_SIDE_PADDING, top = 4.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // Every entry has a key of its own, so a new list that is the same leaves all of
+                // it in place, and a table that changes turn is the only card that moves.
                 // Scrolls away with the list, as the filters on the games screen do: on a screen
                 // with little height (a phone on its side) it would otherwise take the room.
                 if (filter.options.isNotEmpty()) {
@@ -146,25 +158,61 @@ fun TablesScreen(
                         GameFilterRow(filter, total = tables.size, onSelect = onGameFilter)
                     }
                 }
+                // Moves slide; nothing fades, so an entry that stays never flickers.
                 if (mine.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        SectionHeader(stringResource(R.string.tables_my_turn), mine.size)
+                    item(key = "#mine", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionHeader(
+                            stringResource(R.string.tables_my_turn),
+                            mine.size,
+                            Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                        )
                     }
-                    items(mine, key = { it.id }) { TableCard(it, onClick = { onOpen(it) }) }
+                    items(mine, key = { "t:" + it.id }) {
+                        TableCard(it, { onOpen(it) }, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                    }
                 }
                 if (others.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        SectionHeader(stringResource(R.string.tables_waiting), others.size)
+                    item(key = "#others", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionHeader(
+                            stringResource(R.string.tables_waiting),
+                            others.size,
+                            Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null),
+                        )
                     }
-                    items(others, key = { it.id }) { TableCard(it, onClick = { onOpen(it) }) }
+                    items(others, key = { "t:" + it.id }) {
+                        TableCard(it, { onOpen(it) }, Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+                    }
                 }
             }
         }
     }
 }
 
-/** How long a chosen game must be missing from a freshly read list before the choice is dropped. */
-private const val FILTER_GONE_AFTER_MS = 5_000L
+/**
+ * Before the first list has been read since the app started: the outline of a few cards, still,
+ * under the thin bar. Not "no tables": that is not known yet.
+ */
+@Composable
+private fun LoadingPlaceholder() {
+    val description = stringResource(R.string.tables_loading)
+    val block = MaterialTheme.colorScheme.surfaceContainer
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = LIST_SIDE_PADDING, vertical = 16.dp)
+            .semantics { contentDescription = description },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        repeat(3) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(112.dp)
+                    .background(block.copy(alpha = 0.6f), RoundedCornerShape(16.dp)),
+            )
+        }
+    }
+}
 
 /** Room the list keeps at its sides, which the filter row scrolls through to the screen's edges. */
 private val LIST_SIDE_PADDING = 16.dp
@@ -237,8 +285,8 @@ private fun Modifier.bleed(horizontal: Dp): Modifier = layout { measurable, cons
 }
 
 @Composable
-private fun SectionHeader(title: String, count: Int) {
-    Row(Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SectionHeader(title: String, count: Int, modifier: Modifier = Modifier) {
+    Row(modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(8.dp))
         Text(
@@ -253,10 +301,11 @@ private fun SectionHeader(title: String, count: Int) {
 }
 
 @Composable
-private fun TableCard(table: TableItem, onClick: () -> Unit) {
+private fun TableCard(table: TableItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
+        modifier = modifier,
         colors = CardDefaults.cardColors(
             containerColor = if (table.myTurn) scheme.primaryContainer else scheme.surfaceContainer,
             contentColor = if (table.myTurn) scheme.onPrimaryContainer else scheme.onSurface,

@@ -304,11 +304,17 @@ data class TableItem(
     companion object {
         private val PERCENT = Regex("""(\d{1,3})\s*%""")
 
+        /**
+         * The tables of a read, each once: the list keys its cards by id, and a key that shows
+         * twice is an error there. An entry without an id is left out.
+         */
         fun listFromJson(o: JSONObject?): List<TableItem> {
             val arr = o?.optJSONArray("tables") ?: return emptyList()
+            val seen = HashSet<String>()
             return buildList {
                 for (i in 0 until arr.length()) {
                     val t = arr.optJSONObject(i) ?: continue
+                    if (t.optString("id").let { it.isEmpty() || !seen.add(it) }) continue
                     val lines = t.optJSONArray("lines")
                     val players = t.optJSONArray("players")
                     add(
@@ -329,6 +335,89 @@ data class TableItem(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * One read of the site's tables page, as the bridge sends it (see readTables and tablesReady in
+ * bridge.js). [ready] is the bridge's word that this is the page's real list, not a page that is
+ * still drawing it: only then does it replace the list the shell has. The counts are for the log.
+ */
+data class TableRead(
+    val ready: Boolean,
+    val tables: List<TableItem>,
+    val cards: Int,
+    val sections: Int,
+    /** How many tables the page's own data lists; -1 when the bridge could not read that. */
+    val data: Int,
+    /** Tables in that data without a card, and cards for tables not in it; -1 without the data. */
+    val missing: Int = -1,
+    val extra: Int = -1,
+) {
+    companion object {
+        /** Null when the bridge read no tables page at all. */
+        fun fromJson(d: JSONObject?): TableRead? {
+            if (d == null) return null
+            return TableRead(
+                ready = d.optBoolean("ready"),
+                tables = TableItem.listFromJson(d),
+                cards = d.optInt("cards"),
+                sections = d.optInt("sections"),
+                data = d.optInt("data", -1),
+                missing = d.optInt("missing", -1),
+                extra = d.optInt("extra", -1),
+            )
+        }
+    }
+}
+
+/** What the tables screen shows in place of the list, or the list. */
+enum class TablesContent {
+    /** No list has been read yet since the app started: a quiet placeholder, never "no tables". */
+    Loading,
+
+    /** The site's page was read and the user really has no tables. */
+    Empty,
+
+    /** The tables. */
+    List,
+}
+
+/**
+ * What the tables screen shows, worked out from the list the shell has. The list shown is always
+ * the last one taken from the page ([TableRead.ready]); while the page is being read again it
+ * stays as it is, with only a thin bar to say so ([refreshing]).
+ */
+data class TablesView(
+    val content: TablesContent,
+    val refreshing: Boolean,
+    val filter: TableFilter,
+    /**
+     * The chosen game has no tables in a list just taken from the page: the choice is to be
+     * dropped (back to all). Never while the list is the kept one, and never before a list was read.
+     */
+    val dropChoice: Boolean,
+) {
+    companion object {
+        /**
+         * [tables] is the list the shell has; [known] is true once a list was taken from the page
+         * since the app started (an empty one included); [fresh] is true when that list is from the
+         * page that is loaded now; [chosen] is the game filtered on, "" for all.
+         */
+        fun of(tables: List<TableItem>, known: Boolean, fresh: Boolean, chosen: String): TablesView {
+            val filter = TableFilter.of(tables, chosen)
+            val content = when {
+                tables.isNotEmpty() -> TablesContent.List
+                known -> TablesContent.Empty
+                else -> TablesContent.Loading
+            }
+            return TablesView(
+                content = content,
+                refreshing = !fresh,
+                filter = filter,
+                dropChoice = fresh && known && chosen.isNotBlank() && filter.selected.isEmpty(),
+            )
         }
     }
 }
@@ -760,10 +849,13 @@ class ShellState {
     /**
      * The user's tables as last read from the site's page. Kept across page loads, so the
      * native list can show at once and refresh; [tablesFresh] says whether it is from the page
-     * that is loaded now.
+     * that is loaded now. Only a read the bridge calls ready replaces it (see [TableRead]), so a
+     * page that is still drawing its list never empties it. [tablesKnown] is true once any list
+     * was taken since the app started, an empty one included; it is not reset by a page load.
      */
     var tables by mutableStateOf<List<TableItem>>(emptyList())
     var tablesFresh by mutableStateOf(false)
+    var tablesKnown by mutableStateOf(false)
 
     /** The games catalogue; every signed-in page holds it, so it is kept once read. */
     var games by mutableStateOf<List<GameInfo>>(emptyList())
