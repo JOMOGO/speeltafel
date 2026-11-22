@@ -1,0 +1,17 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+local.properties
+*.iml
+captures/
+
+# Built apps and signing keys never go into the repository.
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# Local tool settings.
+.claude/settings.local.json

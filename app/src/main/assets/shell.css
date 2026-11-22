@@ -1,0 +1,80 @@
+/*
+ * Speeltafel shell stylesheet, injected by bridge.js.
+ *
+ * Classes on <html>:
+ *   spt-app       always, while the shell is active
+ *   spt-site      on site pages (lobby, lists, profile ...)
+ *   spt-game      on a table
+ *   spt-original  the user asked for the unmodified page; every rule below
+ *                 must be scoped with :not(.spt-original)
+ *
+ * Rule for this file: only hide or move an element after it has been seen on
+ * a real page. Guesses belong in the probe list in bridge.js, not here.
+ */
+
+html.spt-app {
+  /* read back by the probe to confirm the stylesheet was not blocked */
+  --spt-probe: 1;
+}
+
+html.spt-app:not(.spt-original) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.spt-app:not(.spt-original) body {
+  overscroll-behavior: none;
+}
+
+/*
+ * The site's pop-up messages, while the shell shows a native copy of them (spt-toasts).
+ * Kept in the page, only out of sight: their buttons are still what gets pressed.
+ */
+html.spt-toasts:not(.spt-original) .bga-toast-holder {
+  visibility: hidden !important;
+}
+
+/*
+ * Table (spt-native is set on the document that owns the table). The shell draws the turn
+ * header, status text and buttons natively; the page keeps the board. The site has two
+ * layouts, told apart by a class on <body>: mobile_version stacks the player panels above the
+ * board, desktop_version puts them in a column beside it.
+ * Every element below was seen on a real table.
+ */
+
+/* The site's bar with logo, clock and menu, the page footer and the links under the board. */
+html.spt-native:not(.spt-original) #topbar,
+html.spt-native:not(.spt-original) #overall-footer,
+html.spt-native:not(.spt-original) #overall-footer-spacer,
+html.spt-native:not(.spt-original) #maingameview_menufooter {
+  display: none !important;
+}
+
+/* The site's in-game menu lives in that top bar; bring the bar back when the user asks for it. */
+html.spt-native.spt-menu:not(.spt-original) #topbar {
+  display: block !important;
+}
+
+/*
+ * Player panels, phone layout only: kept in the page, because games animate pieces to and
+ * from them, but given no room; the shell lists the players itself. With spt-panels the page
+ * shows the panels instead of the board. In the desktop layout the panels stay where the site
+ * puts them, in view beside the board.
+ */
+html.spt-native:not(.spt-original):not(.spt-panels) body.mobile_version #right-side {
+  height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}
+html.spt-native.spt-panels:not(.spt-original) body.mobile_version #left-side-wrapper {
+  display: none !important;
+}
+
+/* Status bar: hidden only while the shell shows a native copy of it (spt-actions). */
+html.spt-native.spt-actions:not(.spt-original) #page-title {
+  display: none !important;
+}
+
+/* On the page that wraps the table frame, the floating account button would cover the board. */
+html.spt-host:not(.spt-original) .bga-main-player-avatar-modal {
+  display: none !important;
+}

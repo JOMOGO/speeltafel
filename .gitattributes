@@ -1,0 +1,8 @@
+* text=auto
+
+# The Unix wrapper script breaks with Windows line endings; the Windows one needs them.
+gradlew text eol=lf
+*.bat text eol=crlf
+
+*.jar binary
+*.png binary
