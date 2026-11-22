@@ -482,12 +482,25 @@ class Browser(
     fun pressAction(id: String, label: String) =
         command("action", JSONObject().put("id", id).put("label", label).toString())
 
-    /** Which part of the table the page shows under the native bars: the board or the player panels. */
-    fun showPanels(panels: Boolean) = command("view", JSONObject.quote(if (panels) "panels" else "board"))
+    /**
+     * Which part of the table the page shows under the native bars. The bridge keeps it and
+     * reports it back ([GameState.view]); the log is asked for with [showChat].
+     */
+    fun showView(view: TableView) = command(
+        "view",
+        JSONObject.quote(
+            when (view) {
+                TableView.Board -> "board"
+                TableView.Panels -> "panels"
+                TableView.Log -> "log"
+            }
+        ),
+    )
 
     /**
      * Opens or closes the table chat ([log] false) or the game log ([log] true), by pressing the
-     * site's own control for it; in the site's desktop layout the log is scrolled to and back.
+     * site's own control for it; in the site's desktop layout, where the log is a column of the
+     * page, the page shows the log in place of the board, and the board again.
      */
     fun showChat(log: Boolean, open: Boolean) =
         command("chat", JSONObject().put("which", if (log) "log" else "chat").put("open", open).toString())

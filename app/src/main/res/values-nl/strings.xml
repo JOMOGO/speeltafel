@@ -62,7 +62,6 @@
 
     <string name="game_show_panels">Toon spelerspanelen</string>
     <string name="game_show_board">Terug naar het bord</string>
-    <string name="game_my_score">Jouw score: %1$s</string>
     <string name="game_more_players">+%1$d</string>
     <string name="game_bar_unfold">Toon knoppen</string>
     <string name="game_bar_fold">Verberg knoppen</string>
@@ -79,8 +78,7 @@
     <string name="game_log">Logboek</string>
     <string name="game_log_open">Open het logboek</string>
     <string name="game_log_close">Sluit het logboek</string>
-    <string name="game_log_show">Naar het logboek</string>
-    <string name="game_log_hide">Terug naar boven</string>
+    <string name="game_log_show">Toon het logboek</string>
     <string name="game_badge_many">99+</string>
     <string name="action_site_menu">Spelmenu van BGA</string>
     <string name="action_site_menu_hint">Toont BGA\'s eigen balk met het spelmenu, notities en volledig scherm</string>
