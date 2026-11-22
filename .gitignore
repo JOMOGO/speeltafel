@@ -13,5 +13,6 @@ captures/
 *.keystore
 keystore.properties
 
-# Local tool settings.
+# Local tool settings and working copies.
 .claude/settings.local.json
+.claude/worktrees/

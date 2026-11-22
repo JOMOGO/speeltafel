@@ -32,6 +32,10 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     lastPage: '',
     lastGame: '',
     lastTables: 'null',
+    tablesCounts: '',     // the counts of the last read of the tables page, to tell when they hold still
+    tablesSince: 0,       // since when they have
+    tablesLatched: false, // this page has shown its real list once (see tablesReady)
+    tablesContent: '',    // the cards as last read, to tell when the page has filled them in
     lastSig: '',
     lastGames: '',
     lastToasts: '[]',
@@ -603,7 +607,77 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     // The page's headings tell a list that is really empty (headings, no cards) apart from a
     // page that has not been drawn yet or that this code can no longer read (neither).
     const sections = document.querySelectorAll('[id^="section-"]').length;
-    return { cards: cards.length, sections: sections, tables: Array.from(byId.values()) };
+    // The page's own data, compared with what is drawn: the tables in the data that have no card
+    // yet, and the cards for tables the data does not list. Counts only; -1 without the data.
+    const data = tablesInData();
+    const dataIds = data > 0 ? Object.keys(known) : [];
+    return {
+      cards: cards.length,
+      sections: sections,
+      data: data,
+      missing: data < 0 ? -1 : dataIds.filter((id) => !byId.has(String(id))).length,
+      extra: data < 0 ? -1 : Array.from(byId.keys()).filter((id) => dataIds.indexOf(id) < 0).length,
+      tables: Array.from(byId.values()),
+    };
+  }
+
+  /**
+   * How many tables the page's own data lists for the user, -1 when that data is not there. The
+   * page holds it from the start, before it draws a single card; with no tables at all the site
+   * sends an empty list there instead of an object. Read by name; only the number of entries is
+   * taken.
+   */
+  function tablesInData() {
+    const tables = attempt(() => window.globalUserInfos.table_infos.tables);
+    if (tables === null || typeof tables !== 'object') return -1;
+    return Array.isArray(tables) ? tables.length : Object.keys(tables).length;
+  }
+
+  /** How long the counts must hold still before a read that the page's data does not back is taken. */
+  const TABLES_SETTLE_MS = 3000;
+
+  /**
+   * Whether a read of the tables page is the page's real list ("ready") rather than a page that
+   * is still drawing it. Reloaded, the page shows its headings for about a second before the
+   * cards: read then, the list looks empty while it is not. The page's own data says which
+   * tables there are, so:
+   *  - a card drawn for every table in the data, and the cards read the same as half a second
+   *    before: ready (cards the data does not list do not hold it back). The page fills in a
+   *    card's lines a moment after drawing it (seen: the line under the progress bar), and a
+   *    list taken in between would make the cards jump once;
+   *  - no tables in the data, none drawn, headings drawn and the page loaded: ready, and really
+   *    empty;
+   *  - tables in the data but none drawn: not ready (the shell keeps the list it has, and shows
+   *    the page itself if this lasts);
+   *  - anything else (the data cannot be read, or some of its tables have no card): ready once
+   *    the counts have held still for a few seconds after the page finished loading.
+   * Once ready, the page stays ready, so a table that ends while the page is open still leaves
+   * the list; an empty read after that is still only taken once it has held still.
+   * Counts only; the time is kept in the bridge and never sent.
+   */
+  function tablesReady(t) {
+    if (!t) return false;
+    const parsed = t.tables.length;
+    const shape = [t.cards, t.sections, parsed, t.data, t.missing, t.extra, document.readyState].join(':');
+    const now = Date.now();
+    if (shape !== state.tablesCounts) {
+      state.tablesCounts = shape;
+      state.tablesSince = now;
+    }
+    const settled = document.readyState === 'complete' && now - state.tablesSince >= TABLES_SETTLE_MS &&
+      (t.sections > 0 || t.cards > 0 || t.data >= 0);
+    // The cards as read now, against the read before (this runs once per tick).
+    const content = JSON.stringify(t.tables);
+    const steady = content === state.tablesContent;
+    state.tablesContent = content;
+    let ready;
+    if (parsed > 0 && t.data > 0 && t.missing === 0 && (steady || state.tablesLatched)) ready = true;
+    else if (parsed === 0 && t.data === 0 && t.sections > 0 && document.readyState === 'complete') ready = true;
+    else if (parsed === 0 && t.data > 0 && !state.tablesLatched) ready = false;
+    else if (parsed > 0 && state.tablesLatched) ready = true;
+    else ready = settled;
+    if (ready) state.tablesLatched = true;
+    return ready;
   }
 
   // ---- the games catalogue (lobby page) --------------------------------------
@@ -1379,6 +1453,16 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
         post({ t: 'games', d: attempt(readGames) });
       }
       const tables = state.kind === 'site' ? attempt(readTables) : null;
+      // Sent also while not ready, for the counts; the shell takes the list only once it is.
+      if (tables) {
+        tables.ready = !!attempt(() => tablesReady(tables));
+      } else {
+        // Off the tables page (the site may change pages without loading a new document): a
+        // return to it starts over.
+        state.tablesCounts = '';
+        state.tablesContent = '';
+        state.tablesLatched = false;
+      }
       const tablesJson = JSON.stringify(tables);
       if (tablesJson !== state.lastTables) {
         state.lastTables = tablesJson;
@@ -1476,6 +1560,12 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     return {
       cards: t.cards,
       sections: t.sections,
+      // How many tables the page's own data lists, and whether the last read counted as the
+      // page's real list (see tablesReady).
+      data: t.data,
+      missing: t.missing,
+      extra: t.extra,
+      latched: state.tablesLatched,
       parsed: t.tables.length,
       withGameName: t.tables.filter((x) => x.game !== '').length,
       withPlayers: t.tables.filter((x) => x.players.length > 0).length,

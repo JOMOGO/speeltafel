@@ -224,6 +224,9 @@ fun ShellApp(
         // The game the table list is filtered on ("" for all). Kept here, not in the list's
         // screen, so it outlasts opening a table and turning the screen.
         var tableGameFilter by rememberSaveable { mutableStateOf("") }
+        // The table list's scroll position, for the same reason: back from a table the list is
+        // where it was.
+        val tablesGrid = rememberLazyGridState()
         // True while the page itself is the screen: a page that has no native screen, which the
         // user went to from one (a game's own page, the site's start page).
         var webPage by remember { mutableStateOf(false) }
@@ -601,9 +604,11 @@ fun ShellApp(
                             if (showTables) {
                                 TablesScreen(
                                     tables = state.tables,
-                                    refreshing = !state.tablesFresh,
+                                    known = state.tablesKnown,
+                                    fresh = state.tablesFresh,
                                     gameFilter = tableGameFilter,
                                     onGameFilter = { tableGameFilter = it },
+                                    grid = tablesGrid,
                                     display = state.display,
                                     onOpen = {
                                         opening = it

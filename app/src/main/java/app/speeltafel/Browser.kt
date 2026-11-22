@@ -397,12 +397,24 @@ class Browser(
             }
             "game" -> state.game = msg.optJSONObject("g")?.let(GameState::fromJson)
             "tables" -> {
-                // Only a page that was drawn and could be read replaces the kept list: headings
-                // without cards is a list that is really empty, neither is "nothing to go on".
-                val d = msg.optJSONObject("d")
-                if (d != null && (d.optInt("sections") > 0 || d.optInt("cards") > 0)) {
-                    state.tables = TableItem.listFromJson(d)
+                // Only the page's real list replaces the kept one: a page that is still drawing
+                // its list (headings before cards) reads as empty while it is not. The bridge
+                // tells the two apart (see TableRead).
+                val read = TableRead.fromJson(msg.optJSONObject("d")) ?: return
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        TAG,
+                        "tables: ready=${read.ready} data=${read.data} sections=${read.sections} " +
+                            "cards=${read.cards} parsed=${read.tables.size} " +
+                            "missing=${read.missing} extra=${read.extra}",
+                    )
+                }
+                if (read.ready) {
+                    // Unchanged tables compare equal, so a list that did not change leaves the
+                    // screen as it is.
+                    state.tables = read.tables
                     state.tablesFresh = true
+                    state.tablesKnown = true
                     alerts.onTables(state.tables, state.url)
                 }
             }

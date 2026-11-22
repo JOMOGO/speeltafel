@@ -10,6 +10,7 @@
     <string name="tables_my_turn">Your turn</string>
     <string name="tables_waiting">Waiting for others</string>
     <string name="tables_none">You have no tables in progress</string>
+    <string name="tables_loading">Loading your tables</string>
     <string name="table_opening">Opening table…</string>
     <string name="tables_arena">Arena</string>
     <string name="tables_tournament">Tournament</string>

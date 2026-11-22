@@ -8,6 +8,7 @@
     <string name="tables_my_turn">Jij bent aan zet</string>
     <string name="tables_waiting">Wachten op anderen</string>
     <string name="tables_none">Je hebt geen lopende tafels</string>
+    <string name="tables_loading">Je tafels worden geladen</string>
     <string name="table_opening">Tafel openen…</string>
     <string name="tables_arena">Arena</string>
     <string name="tables_tournament">Toernooi</string>
