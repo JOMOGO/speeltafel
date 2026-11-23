@@ -32,13 +32,21 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     lastPage: '',
     lastGame: '',
     lastTables: 'null',
+    tablesCounts: '',     // the counts of the last read of the tables page, to tell when they hold still
+    tablesSince: 0,       // since when they have
+    tablesLatched: false, // this page has shown its real list once (see tablesReady)
+    tablesContent: '',    // the cards as last read, to tell when the page has filled them in
     lastSig: '',
     lastGames: '',
     lastToasts: '[]',
     nativeToasts: false,  // the site's pop-up messages are being shown natively
     nativeGame: false,    // this document is a table shown with the native table screen
     nativeActions: false, // its status bar is drawn natively
-    view: 'board',        // 'board' or 'panels': which part of the table the page shows
+    // Which part of the table the page shows: 'board', 'panels' (the site's player panels) or
+    // 'log' (the log column of the site's desktop layout). One at a time, in place of the board.
+    view: 'board',
+    layoutKey: '',        // the layout the game last fitted its board to (see refitOnLayoutChange)
+    resizes: 0,           // for the diagnostics: resize events sent for that
     menu: false,          // the site's own in-game menu bar is asked for
     nativeChat: false,    // the shell shows its own Chat button: the site's folded one is hidden
     nativeLog: false,     // the same for the log window
@@ -101,6 +109,7 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     root.classList.toggle('spt-native', state.nativeGame);
     root.classList.toggle('spt-actions', state.nativeGame && state.nativeActions);
     root.classList.toggle('spt-panels', state.nativeGame && state.view === 'panels');
+    root.classList.toggle('spt-logview', state.nativeGame && state.view === 'log');
     root.classList.toggle('spt-menu', state.nativeGame && state.menu);
     root.classList.toggle('spt-chat', state.nativeGame && state.nativeChat);
     root.classList.toggle('spt-log', state.nativeGame && state.nativeLog);
@@ -113,6 +122,40 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
       style.textContent = SPT_CSS;
       (document.head || root).appendChild(style);
     }
+    refitOnLayoutChange();
+  }
+
+  function desktopLayout() {
+    return !!document.body && document.body.classList.contains('desktop_version');
+  }
+
+  /**
+   * In the site's desktop layout the shell takes the right column out of the board's way, which
+   * changes the width the game has. Games fit their board to the window on its resize event, so
+   * the event a browser would send is sent once for each change, while the board is in view (a
+   * board that is out of view has no width to fit to). The phone layout keeps its width and gets
+   * none.
+   */
+  function refitOnLayoutChange() {
+    const desktop = desktopLayout();
+    const key = [desktop, state.nativeGame, state.original, state.view].join(',');
+    if (key === state.layoutKey) return;
+    state.layoutKey = key;
+    // Without the shell's rules (original view, or not a native table) the page shows the board.
+    const boardShown = state.original || !state.nativeGame || state.view === 'board';
+    if (!desktop || !boardShown || !gameInstance()) return;
+    state.resizes++;
+    setTimeout(() => attempt(() => window.dispatchEvent(new Event('resize'))), 0);
+  }
+
+  /**
+   * Shows one part of the table in place of the others: 'board', 'panels', or 'log' (only where
+   * the log is a column of the page). Anything else is the board.
+   */
+  function setView(view) {
+    state.view = view === 'panels' || (view === 'log' && logColumn()) ? view : 'board';
+    applyShell();
+    window.scrollTo(0, 0);
   }
 
   // ---- generic game state ------------------------------------------------
@@ -374,6 +417,7 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
       mobile: !!document.body && document.body.classList.contains('mobile_version'),
       desktop: !!document.body && document.body.classList.contains('desktop_version'),
       chat: attempt(readChat),
+      view: state.view,
       via: via,
     };
   }
@@ -444,30 +488,26 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     return 0;
   }
 
-  /** The log in the right column, in the site's desktop layout. */
-  function logColumn() {
-    const wrap = document.getElementById('logs_wrap');
-    return displayed(wrap) ? wrap : null;
-  }
-
-  function pageScrolled() {
-    const el = document.scrollingElement || document.documentElement;
-    return (el ? el.scrollTop : 0) > 0 || window.scrollY > 0;
-  }
-
   /**
-   * The log column counts as open when the page is scrolled and the column's top is in the
-   * upper half of the screen: what a press on the Log button brings about. Never at the top of
-   * the page, so a press on back always has somewhere to go.
+   * The log in the right column, in the site's desktop layout (#right-side > #right-side-second-part
+   * > #logs_wrap). Judged by the site's own display only, not by its box: the shell keeps the
+   * column out of sight while the board shows (shell.css), and the log is still there to show.
    */
-  function logColumnInView(wrap) {
-    const r = wrap.getBoundingClientRect();
-    return pageScrolled() && r.top < window.innerHeight / 2 && r.bottom > 0;
+  function logColumn() {
+    if (!desktopLayout()) return null;
+    const wrap = document.getElementById('logs_wrap');
+    const side = document.getElementById('right-side');
+    if (!wrap || !side || !side.contains(wrap)) return null;
+    for (let n = wrap; n && n.nodeType === 1; n = n.parentElement) {
+      if (getComputedStyle(n).display === 'none') return null;
+    }
+    return wrap;
   }
 
   /**
    * What the shell needs for its Chat and Log buttons: whether each is there, whether it is
-   * open, and the number of new chat messages. Counts and states only.
+   * open, and the number of new chat messages. Counts and states only. A log column is open
+   * while the shell shows it in place of the board.
    */
   function readChat() {
     const chat = chatWindow('table');
@@ -481,7 +521,7 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
       unread: hasChat ? unreadCount(chat) : 0,
       log: logWindow || !!column,
       logMode: logWindow ? 'window' : column ? 'column' : '',
-      logOpen: logWindow ? windowOpen(log) : column ? logColumnInView(column) : false,
+      logOpen: logWindow ? windowOpen(log) : column ? state.view === 'log' : false,
     };
   }
 
@@ -495,12 +535,10 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     const open = !!(arg && arg.open);
     const w = chatWindow(which === 'log' ? 'tablelog' : 'table');
     if (!windowUsable(w)) {
-      // Desktop layout: the log is a column of the page; scroll to it and back to the top.
-      const column = which === 'log' ? logColumn() : null;
-      if (!column || logColumnInView(column) === open) return;
-      if (open) column.scrollIntoView({ block: 'start' });
-      else window.scrollTo(0, 0);
-      state.chatPress = 'log column ' + (open ? 'down' : 'up');
+      // Desktop layout: the log is a column of the page; show it in place of the board, and back.
+      if (which !== 'log' || !logColumn() || (state.view === 'log') === open) return;
+      setView(open ? 'log' : 'board');
+      state.chatPress = 'log column ' + (open ? 'shown' : 'hidden');
       return;
     }
     if (windowOpen(w) === open) return;
@@ -603,7 +641,77 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     // The page's headings tell a list that is really empty (headings, no cards) apart from a
     // page that has not been drawn yet or that this code can no longer read (neither).
     const sections = document.querySelectorAll('[id^="section-"]').length;
-    return { cards: cards.length, sections: sections, tables: Array.from(byId.values()) };
+    // The page's own data, compared with what is drawn: the tables in the data that have no card
+    // yet, and the cards for tables the data does not list. Counts only; -1 without the data.
+    const data = tablesInData();
+    const dataIds = data > 0 ? Object.keys(known) : [];
+    return {
+      cards: cards.length,
+      sections: sections,
+      data: data,
+      missing: data < 0 ? -1 : dataIds.filter((id) => !byId.has(String(id))).length,
+      extra: data < 0 ? -1 : Array.from(byId.keys()).filter((id) => dataIds.indexOf(id) < 0).length,
+      tables: Array.from(byId.values()),
+    };
+  }
+
+  /**
+   * How many tables the page's own data lists for the user, -1 when that data is not there. The
+   * page holds it from the start, before it draws a single card; with no tables at all the site
+   * sends an empty list there instead of an object. Read by name; only the number of entries is
+   * taken.
+   */
+  function tablesInData() {
+    const tables = attempt(() => window.globalUserInfos.table_infos.tables);
+    if (tables === null || typeof tables !== 'object') return -1;
+    return Array.isArray(tables) ? tables.length : Object.keys(tables).length;
+  }
+
+  /** How long the counts must hold still before a read that the page's data does not back is taken. */
+  const TABLES_SETTLE_MS = 3000;
+
+  /**
+   * Whether a read of the tables page is the page's real list ("ready") rather than a page that
+   * is still drawing it. Reloaded, the page shows its headings for about a second before the
+   * cards: read then, the list looks empty while it is not. The page's own data says which
+   * tables there are, so:
+   *  - a card drawn for every table in the data, and the cards read the same as half a second
+   *    before: ready (cards the data does not list do not hold it back). The page fills in a
+   *    card's lines a moment after drawing it (seen: the line under the progress bar), and a
+   *    list taken in between would make the cards jump once;
+   *  - no tables in the data, none drawn, headings drawn and the page loaded: ready, and really
+   *    empty;
+   *  - tables in the data but none drawn: not ready (the shell keeps the list it has, and shows
+   *    the page itself if this lasts);
+   *  - anything else (the data cannot be read, or some of its tables have no card): ready once
+   *    the counts have held still for a few seconds after the page finished loading.
+   * Once ready, the page stays ready, so a table that ends while the page is open still leaves
+   * the list; an empty read after that is still only taken once it has held still.
+   * Counts only; the time is kept in the bridge and never sent.
+   */
+  function tablesReady(t) {
+    if (!t) return false;
+    const parsed = t.tables.length;
+    const shape = [t.cards, t.sections, parsed, t.data, t.missing, t.extra, document.readyState].join(':');
+    const now = Date.now();
+    if (shape !== state.tablesCounts) {
+      state.tablesCounts = shape;
+      state.tablesSince = now;
+    }
+    const settled = document.readyState === 'complete' && now - state.tablesSince >= TABLES_SETTLE_MS &&
+      (t.sections > 0 || t.cards > 0 || t.data >= 0);
+    // The cards as read now, against the read before (this runs once per tick).
+    const content = JSON.stringify(t.tables);
+    const steady = content === state.tablesContent;
+    state.tablesContent = content;
+    let ready;
+    if (parsed > 0 && t.data > 0 && t.missing === 0 && (steady || state.tablesLatched)) ready = true;
+    else if (parsed === 0 && t.data === 0 && t.sections > 0 && document.readyState === 'complete') ready = true;
+    else if (parsed === 0 && t.data > 0 && !state.tablesLatched) ready = false;
+    else if (parsed > 0 && state.tablesLatched) ready = true;
+    else ready = settled;
+    if (ready) state.tablesLatched = true;
+    return ready;
   }
 
   // ---- the games catalogue (lobby page) --------------------------------------
@@ -1318,6 +1426,9 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
 
     state.hosted = isTop && !hasGame && hostsGameFrame();
     state.kind = hasGame || state.hosted || !isTop ? 'game' : (document.body ? 'site' : 'unknown');
+    // The log is shown in place of the board only while it is a column of the page; in the
+    // phone layout (the screen turned upright) it is a window again, and the board comes back.
+    if (state.view === 'log' && !logColumn()) state.view = 'board';
     const game = hasGame ? attempt(readGame) : null;
     state.nativeGame = !!game && (game.mobile || game.desktop);
     state.nativeActions = state.nativeGame && game.bar.native;
@@ -1379,6 +1490,16 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
         post({ t: 'games', d: attempt(readGames) });
       }
       const tables = state.kind === 'site' ? attempt(readTables) : null;
+      // Sent also while not ready, for the counts; the shell takes the list only once it is.
+      if (tables) {
+        tables.ready = !!attempt(() => tablesReady(tables));
+      } else {
+        // Off the tables page (the site may change pages without loading a new document): a
+        // return to it starts over.
+        state.tablesCounts = '';
+        state.tablesContent = '';
+        state.tablesLatched = false;
+      }
       const tablesJson = JSON.stringify(tables);
       if (tablesJson !== state.lastTables) {
         state.lastTables = tablesJson;
@@ -1465,8 +1586,54 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
         busy: g.bar.busy !== '',
       },
       chat: g.chat,
+      view: g.view,
       via: g.via,
     };
+  }
+
+  /**
+   * How the site lays out the board and the right column, and what the shell's view makes of it:
+   * for each part its box, display, position, float, flex, widths, margins, overflow, visibility
+   * and zoom, and whether an inline style sets its width. CSS keywords and numbers only.
+   */
+  function layoutShape() {
+    if (!gameInstance()) return null;
+    const out = {
+      view: state.view,
+      layoutKey: state.layoutKey,
+      resizes: state.resizes,
+      scrollY: Math.round(window.scrollY || 0),
+      parts: {},
+    };
+    for (const id of ['leftright_page_wrapper', 'left-side-wrapper', 'left-side', 'page-content',
+      'game_play_area_wrap', 'game_play_area', 'right-side', 'right-side-first-part', 'player_boards',
+      'right-side-second-part', 'logs_wrap', 'logs']) {
+      const el = document.getElementById(id);
+      if (!el) {
+        out.parts[id] = null;
+        continue;
+      }
+      const cs = getComputedStyle(el);
+      out.parts[id] = {
+        box: boxOf(el),
+        display: cs.display,
+        position: cs.position,
+        float: cs.cssFloat,
+        flex: cs.flexGrow + ' ' + cs.flexShrink + ' ' + cs.flexBasis,
+        width: cs.width,
+        minWidth: cs.minWidth,
+        maxWidth: cs.maxWidth,
+        height: cs.height,
+        margin: cs.marginTop + ' ' + cs.marginRight + ' ' + cs.marginBottom + ' ' + cs.marginLeft,
+        overflow: cs.overflowX + '/' + cs.overflowY,
+        visibility: cs.visibility,
+        zoom: cs.zoom,
+        transform: cs.transform === 'none' ? '' : 'yes',
+        inlineWidth: el.style.width !== '',
+        inlineMargin: el.style.marginLeft !== '' || el.style.marginRight !== '',
+      };
+    }
+    return out;
   }
 
   /** Counts only, for the diagnostics report. */
@@ -1476,6 +1643,12 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     return {
       cards: t.cards,
       sections: t.sections,
+      // How many tables the page's own data lists, and whether the last read counted as the
+      // page's real list (see tablesReady).
+      data: t.data,
+      missing: t.missing,
+      extra: t.extra,
+      latched: state.tablesLatched,
       parsed: t.tables.length,
       withGameName: t.tables.filter((x) => x.game !== '').length,
       withPlayers: t.tables.filter((x) => x.players.length > 0).length,
@@ -1962,6 +2135,9 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
       // this frame and of the frames below it.
       next: attempt(nextShape),
       nextInFrames: childFrames().map((frame) => attempt(() => childBridge(frame).nextShape())),
+      // Also up front: the board and the right column, here and in the frames below.
+      layout: attempt(layoutShape),
+      layoutInFrames: childFrames().map((frame) => attempt(() => childBridge(frame).layoutShape())),
       logChat: attempt(logChatShape),
       url: mask(location.origin + location.pathname),
       kind: state.kind,
@@ -2041,9 +2217,8 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
           setChat(arg);
           tick(); // report the new state at once rather than on the next round
         } else if (name === 'view') {
-          state.view = arg === 'panels' ? 'panels' : 'board';
-          applyShell();
-          window.scrollTo(0, 0);
+          setView(String(arg));
+          tick(); // the shell reads the view from the report: send it at once
         } else if (name === 'menu') {
           state.menu = !!arg;
           applyShell();
@@ -2055,6 +2230,7 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     },
     probe: probe,
     nextShape: nextShape,
+    layoutShape: layoutShape,
   };
 
   applyShell();

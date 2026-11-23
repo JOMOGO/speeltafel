@@ -55,10 +55,9 @@ html.spt-native.spt-menu:not(.spt-original) #topbar {
 }
 
 /*
- * Player panels, phone layout only: kept in the page, because games animate pieces to and
- * from them, but given no room; the shell lists the players itself. With spt-panels the page
- * shows the panels instead of the board. In the desktop layout the panels stay where the site
- * puts them, in view beside the board.
+ * Player panels, phone layout: kept in the page, because games animate pieces to and from
+ * them, but given no room; the shell lists the players itself. With spt-panels the page
+ * shows the panels instead of the board.
  */
 html.spt-native:not(.spt-original):not(.spt-panels) body.mobile_version #right-side {
   height: 0 !important;
@@ -67,6 +66,52 @@ html.spt-native:not(.spt-original):not(.spt-panels) body.mobile_version #right-s
 }
 html.spt-native.spt-panels:not(.spt-original) body.mobile_version #left-side-wrapper {
   display: none !important;
+}
+
+/*
+ * The right column of the desktop layout, as seen on a real table on a phone on its side:
+ * #leftright_page_wrapper is a flex row of #left-side-wrapper (the board) and #right-side, which
+ * holds the player panels (#right-side-first-part) above the game log (#right-side-second-part,
+ * with #logs_wrap). The shell shows one of the three at a time, over the full width:
+ *   board         the column leaves the row, so the board gets its width. It stays in the page
+ *                 with its parts' boxes, because games animate pieces to and from the panels and
+ *                 the shell's Log button is offered for the log in it, but with no height and out
+ *                 of sight. bridge.js sends the window a resize event, so the game fits its board.
+ *   spt-panels    the board makes way and the panels show, without the log;
+ *   spt-logview   the board makes way and the log shows, without the panels.
+ */
+html.spt-native:not(.spt-original):not(.spt-panels):not(.spt-logview) body.desktop_version #right-side {
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}
+html.spt-native:not(.spt-original):not(.spt-panels):not(.spt-logview) body.desktop_version #left-side-wrapper {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  max-width: none !important;
+}
+html.spt-native.spt-panels:not(.spt-original) body.desktop_version #left-side-wrapper,
+html.spt-native.spt-logview:not(.spt-original) body.desktop_version #left-side-wrapper {
+  display: none !important;
+}
+html.spt-native.spt-panels:not(.spt-original) body.desktop_version #right-side-second-part,
+html.spt-native.spt-logview:not(.spt-original) body.desktop_version #right-side-first-part {
+  height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}
+/* The panels keep the site's width for them, in the middle; the log takes the whole width. */
+html.spt-native.spt-panels:not(.spt-original) body.desktop_version #right-side {
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+html.spt-native.spt-logview:not(.spt-original) body.desktop_version #right-side {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  max-width: none !important;
 }
 
 /* Status bar: hidden only while the shell shows a native copy of it (spt-actions). */

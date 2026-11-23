@@ -138,6 +138,30 @@ enum class NextKind {
 enum class LogMode { None, Window, Column }
 
 /**
+ * Which part of the table the page shows under the native bars, one at a time: the board, the
+ * site's player panels, or the log (only where the log is a column of the page, the site's
+ * desktop layout). Kept by the bridge and read from its report.
+ */
+enum class TableView {
+    Board, Panels, Log;
+
+    companion object {
+        /** Anything but the bridge's known answers, a missing field included, is the board. */
+        fun fromBridge(value: String): TableView = when (value) {
+            "panels" -> Panels
+            "log" -> Log
+            else -> Board
+        }
+    }
+}
+
+/** What back does on a table, in this order: close the chat, close the log, show the board, leave. */
+enum class TableBack { CloseChat, CloseLog, ShowBoard, Leave }
+
+/** One command to the page for a tap on the table header's Chat, Log or avatars (see [GameState]). */
+enum class TableStep { OpenChat, CloseChat, OpenLog, CloseLog, ShowPanels, ShowBoard }
+
+/**
  * The table chat and the game log as the bridge found them, for the shell's Chat and Log
  * buttons. Each button is only shown for what was found. [unread] is the site's count of new
  * chat messages, 0 when it shows none.
@@ -151,7 +175,7 @@ data class ChatState(
 ) {
     val log: Boolean get() = logMode != LogMode.None
 
-    /** The chat or the log is open (for a log column: scrolled into view). */
+    /** The chat or the log is open (for a log column: shown in place of the board). */
     val anyOpen: Boolean get() = chatOpen || logOpen
 
     companion object {
@@ -191,16 +215,76 @@ data class GameState(
     val bar: StatusBar,
     /**
      * The site's layout for this table: [mobile] stacks the player panels above the board,
-     * [desktop] puts them beside it. The shell lists the players itself only in the first.
+     * [desktop] puts them in a column beside it. In both the shell shows the board alone and
+     * puts the panels (and, in the second, the log) in its place on request ([view]).
      */
     val mobile: Boolean,
     val desktop: Boolean,
     /** False while the site still covers the table with its own loading screen. */
     val ready: Boolean,
     val chat: ChatState = ChatState.None,
+    val view: TableView = TableView.Board,
 ) {
     /** True when the page is in a layout the native table screen has a form for. */
     val supported: Boolean get() = mobile || desktop
+
+    /** The player panels show in place of the board. */
+    val panelsOpen: Boolean get() = view == TableView.Panels
+
+    /** The avatars in the header switch between the board and the player panels. */
+    val panelsToggle: Boolean get() = supported && players.isNotEmpty()
+
+    /*
+     * A tap on Chat, Log or the avatars opens or closes that one. In the site's desktop layout
+     * they are also open one at a time, so the header never has two of its buttons tinted and the
+     * chat window does not cover the log or the panels shown in place of the board: a tap on a
+     * closed one first closes whatever else is open (the log view and the panels replace each
+     * other by themselves). The phone layout keeps the plain toggles it always had.
+     */
+
+    /** The commands for a tap on Chat. */
+    fun stepsForChat(): List<TableStep> = when {
+        chat.chatOpen -> listOf(TableStep.CloseChat)
+        !desktop -> listOf(TableStep.OpenChat)
+        else -> buildList {
+            if (chat.logOpen && chat.logMode == LogMode.Window) add(TableStep.CloseLog)
+            if (view != TableView.Board) add(TableStep.ShowBoard)
+            add(TableStep.OpenChat)
+        }
+    }
+
+    /** The commands for a tap on Log. */
+    fun stepsForLog(): List<TableStep> = when {
+        chat.logOpen -> listOf(TableStep.CloseLog)
+        !desktop -> listOf(TableStep.OpenLog)
+        else -> buildList {
+            if (chat.chatOpen) add(TableStep.CloseChat)
+            if (panelsOpen && chat.logMode == LogMode.Window) add(TableStep.ShowBoard)
+            add(TableStep.OpenLog)
+        }
+    }
+
+    /** The commands for a tap on the avatars. */
+    fun stepsForPanels(): List<TableStep> = when {
+        panelsOpen -> listOf(TableStep.ShowBoard)
+        !desktop -> listOf(TableStep.ShowPanels)
+        else -> buildList {
+            if (chat.chatOpen) add(TableStep.CloseChat)
+            if (chat.logOpen && chat.logMode == LogMode.Window) add(TableStep.CloseLog)
+            add(TableStep.ShowPanels)
+        }
+    }
+
+    /**
+     * What back does now: first close what is open over or in place of the board (the chat
+     * window, the log as a window or as the view, the panels), then leave the table.
+     */
+    fun backStep(): TableBack = when {
+        chat.chatOpen -> TableBack.CloseChat
+        chat.logOpen -> TableBack.CloseLog
+        view != TableView.Board -> TableBack.ShowBoard
+        else -> TableBack.Leave
+    }
 
     companion object {
         fun fromJson(o: JSONObject): GameState {
@@ -239,6 +323,7 @@ data class GameState(
                 desktop = o.optBoolean("desktop"),
                 ready = o.optBoolean("ready", true),
                 chat = ChatState.fromJson(o.optJSONObject("chat")),
+                view = TableView.fromBridge(o.optString("view")),
             )
         }
     }
@@ -304,11 +389,17 @@ data class TableItem(
     companion object {
         private val PERCENT = Regex("""(\d{1,3})\s*%""")
 
+        /**
+         * The tables of a read, each once: the list keys its cards by id, and a key that shows
+         * twice is an error there. An entry without an id is left out.
+         */
         fun listFromJson(o: JSONObject?): List<TableItem> {
             val arr = o?.optJSONArray("tables") ?: return emptyList()
+            val seen = HashSet<String>()
             return buildList {
                 for (i in 0 until arr.length()) {
                     val t = arr.optJSONObject(i) ?: continue
+                    if (t.optString("id").let { it.isEmpty() || !seen.add(it) }) continue
                     val lines = t.optJSONArray("lines")
                     val players = t.optJSONArray("players")
                     add(
@@ -329,6 +420,89 @@ data class TableItem(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * One read of the site's tables page, as the bridge sends it (see readTables and tablesReady in
+ * bridge.js). [ready] is the bridge's word that this is the page's real list, not a page that is
+ * still drawing it: only then does it replace the list the shell has. The counts are for the log.
+ */
+data class TableRead(
+    val ready: Boolean,
+    val tables: List<TableItem>,
+    val cards: Int,
+    val sections: Int,
+    /** How many tables the page's own data lists; -1 when the bridge could not read that. */
+    val data: Int,
+    /** Tables in that data without a card, and cards for tables not in it; -1 without the data. */
+    val missing: Int = -1,
+    val extra: Int = -1,
+) {
+    companion object {
+        /** Null when the bridge read no tables page at all. */
+        fun fromJson(d: JSONObject?): TableRead? {
+            if (d == null) return null
+            return TableRead(
+                ready = d.optBoolean("ready"),
+                tables = TableItem.listFromJson(d),
+                cards = d.optInt("cards"),
+                sections = d.optInt("sections"),
+                data = d.optInt("data", -1),
+                missing = d.optInt("missing", -1),
+                extra = d.optInt("extra", -1),
+            )
+        }
+    }
+}
+
+/** What the tables screen shows in place of the list, or the list. */
+enum class TablesContent {
+    /** No list has been read yet since the app started: a quiet placeholder, never "no tables". */
+    Loading,
+
+    /** The site's page was read and the user really has no tables. */
+    Empty,
+
+    /** The tables. */
+    List,
+}
+
+/**
+ * What the tables screen shows, worked out from the list the shell has. The list shown is always
+ * the last one taken from the page ([TableRead.ready]); while the page is being read again it
+ * stays as it is, with only a thin bar to say so ([refreshing]).
+ */
+data class TablesView(
+    val content: TablesContent,
+    val refreshing: Boolean,
+    val filter: TableFilter,
+    /**
+     * The chosen game has no tables in a list just taken from the page: the choice is to be
+     * dropped (back to all). Never while the list is the kept one, and never before a list was read.
+     */
+    val dropChoice: Boolean,
+) {
+    companion object {
+        /**
+         * [tables] is the list the shell has; [known] is true once a list was taken from the page
+         * since the app started (an empty one included); [fresh] is true when that list is from the
+         * page that is loaded now; [chosen] is the game filtered on, "" for all.
+         */
+        fun of(tables: List<TableItem>, known: Boolean, fresh: Boolean, chosen: String): TablesView {
+            val filter = TableFilter.of(tables, chosen)
+            val content = when {
+                tables.isNotEmpty() -> TablesContent.List
+                known -> TablesContent.Empty
+                else -> TablesContent.Loading
+            }
+            return TablesView(
+                content = content,
+                refreshing = !fresh,
+                filter = filter,
+                dropChoice = fresh && known && chosen.isNotBlank() && filter.selected.isEmpty(),
+            )
         }
     }
 }
@@ -760,10 +934,13 @@ class ShellState {
     /**
      * The user's tables as last read from the site's page. Kept across page loads, so the
      * native list can show at once and refresh; [tablesFresh] says whether it is from the page
-     * that is loaded now.
+     * that is loaded now. Only a read the bridge calls ready replaces it (see [TableRead]), so a
+     * page that is still drawing its list never empties it. [tablesKnown] is true once any list
+     * was taken since the app started, an empty one included; it is not reset by a page load.
      */
     var tables by mutableStateOf<List<TableItem>>(emptyList())
     var tablesFresh by mutableStateOf(false)
+    var tablesKnown by mutableStateOf(false)
 
     /** The games catalogue; every signed-in page holds it, so it is kept once read. */
     var games by mutableStateOf<List<GameInfo>>(emptyList())

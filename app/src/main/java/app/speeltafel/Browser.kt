@@ -397,12 +397,24 @@ class Browser(
             }
             "game" -> state.game = msg.optJSONObject("g")?.let(GameState::fromJson)
             "tables" -> {
-                // Only a page that was drawn and could be read replaces the kept list: headings
-                // without cards is a list that is really empty, neither is "nothing to go on".
-                val d = msg.optJSONObject("d")
-                if (d != null && (d.optInt("sections") > 0 || d.optInt("cards") > 0)) {
-                    state.tables = TableItem.listFromJson(d)
+                // Only the page's real list replaces the kept one: a page that is still drawing
+                // its list (headings before cards) reads as empty while it is not. The bridge
+                // tells the two apart (see TableRead).
+                val read = TableRead.fromJson(msg.optJSONObject("d")) ?: return
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        TAG,
+                        "tables: ready=${read.ready} data=${read.data} sections=${read.sections} " +
+                            "cards=${read.cards} parsed=${read.tables.size} " +
+                            "missing=${read.missing} extra=${read.extra}",
+                    )
+                }
+                if (read.ready) {
+                    // Unchanged tables compare equal, so a list that did not change leaves the
+                    // screen as it is.
+                    state.tables = read.tables
                     state.tablesFresh = true
+                    state.tablesKnown = true
                     alerts.onTables(state.tables, state.url)
                 }
             }
@@ -482,12 +494,25 @@ class Browser(
     fun pressAction(id: String, label: String) =
         command("action", JSONObject().put("id", id).put("label", label).toString())
 
-    /** Which part of the table the page shows under the native bars: the board or the player panels. */
-    fun showPanels(panels: Boolean) = command("view", JSONObject.quote(if (panels) "panels" else "board"))
+    /**
+     * Which part of the table the page shows under the native bars. The bridge keeps it and
+     * reports it back ([GameState.view]); the log is asked for with [showChat].
+     */
+    fun showView(view: TableView) = command(
+        "view",
+        JSONObject.quote(
+            when (view) {
+                TableView.Board -> "board"
+                TableView.Panels -> "panels"
+                TableView.Log -> "log"
+            }
+        ),
+    )
 
     /**
      * Opens or closes the table chat ([log] false) or the game log ([log] true), by pressing the
-     * site's own control for it; in the site's desktop layout the log is scrolled to and back.
+     * site's own control for it; in the site's desktop layout, where the log is a column of the
+     * page, the page shows the log in place of the board, and the board again.
      */
     fun showChat(log: Boolean, open: Boolean) =
         command("chat", JSONObject().put("which", if (log) "log" else "chat").put("open", open).toString())
