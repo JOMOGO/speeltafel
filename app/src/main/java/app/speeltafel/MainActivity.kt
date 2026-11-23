@@ -5,8 +5,9 @@ import android.os.Bundle
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import app.speeltafel.ui.ShellApp
+import app.speeltafel.ui.applyWindowTheme
+import app.speeltafel.ui.systemDark
 
 class MainActivity : ComponentActivity() {
     private lateinit var browser: Browser
@@ -34,15 +35,26 @@ class MainActivity : ComponentActivity() {
         browser.state.display = browser.state.display.with(option, on)
     }
 
+    /**
+     * Stores a display choice and shows the change at once. The theme is applied by the app's
+     * own screens (see ui/Theme.kt), so nothing is rebuilt and the open page stays as it is.
+     */
+    private fun setDisplayChoice(choice: DisplayChoice, value: ChoiceValue) {
+        Prefs(this).setDisplay(choice, value)
+        browser.state.display = browser.state.display.with(choice, value)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
 
         val prefs = Prefs(this)
         val state = ShellState().apply {
             originalView = prefs.originalView
             display = prefs.display
         }
+        // Edge to edge, with the window and the system bars in the chosen theme from the first
+        // frame; the app's screens keep them in step after that.
+        applyWindowTheme(this, state.display.theme.isDark(systemDark(resources)))
         alerts = TurnAlerts(this, state, prefs)
         browser = Browser(this, state, prefs, alerts)
         // adb shell am start -n app.speeltafel/.MainActivity --ez observe true
@@ -53,7 +65,14 @@ class MainActivity : ComponentActivity() {
         if (!restored) browser.load(Site.TABLES)
 
         setContent {
-            ShellApp(browser, alerts, language = prefs.language, onLanguage = ::setLanguage, onDisplay = ::setDisplay)
+            ShellApp(
+                browser,
+                alerts,
+                language = prefs.language,
+                onLanguage = ::setLanguage,
+                onDisplay = ::setDisplay,
+                onDisplayChoice = ::setDisplayChoice,
+            )
         }
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +49,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -98,6 +101,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -125,6 +129,8 @@ import app.speeltafel.Auth
 import app.speeltafel.BarAction
 import app.speeltafel.Browser
 import app.speeltafel.BuildConfig
+import app.speeltafel.ChoiceValue
+import app.speeltafel.DisplayChoice
 import app.speeltafel.DisplayOption
 import app.speeltafel.DisplaySettings
 import app.speeltafel.Language
@@ -163,7 +169,8 @@ private enum class Tab(val label: Int, val icon: ImageVector) {
 
 /**
  * [language] is the language the app's own texts are in; [onLanguage] switches to another, which
- * rebuilds the activity. [onDisplay] stores one of the display switches and shows it at once.
+ * rebuilds the activity. [onDisplay] and [onDisplayChoice] store one of the display switches or
+ * choices and show it at once.
  */
 @Composable
 fun ShellApp(
@@ -172,9 +179,10 @@ fun ShellApp(
     language: Language,
     onLanguage: (Language) -> Unit,
     onDisplay: (DisplayOption, Boolean) -> Unit,
+    onDisplayChoice: (DisplayChoice, ChoiceValue) -> Unit,
 ) {
     val state = browser.state
-    SpeeltafelTheme {
+    SpeeltafelTheme(dark = state.display.theme.isDark(isSystemInDarkTheme())) {
         val view = LocalView.current
         // Turn alerts need Android's permission to notify; ask for it when the user switches
         // them on, and leave the switch off when it is refused.
@@ -790,6 +798,7 @@ fun ShellApp(
             DisplayDialog(
                 display = state.display,
                 onChange = onDisplay,
+                onChoose = onDisplayChoice,
                 onDismiss = { showDisplay = false },
             )
         }
@@ -1099,11 +1108,17 @@ private fun languageName(language: Language): Int = when (language) {
 }
 
 /**
- * The display switches, one row each, in the same form as the choice of language. A switch takes
- * effect at once; the dialog stays open so the next one can be set too.
+ * The display choices and switches, one box each, in the same form as the choice of language:
+ * the choices (such as the theme) first, then the switches. Everything takes effect at once; the
+ * dialog stays open so the next one can be set too.
  */
 @Composable
-private fun DisplayDialog(display: DisplaySettings, onChange: (DisplayOption, Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun DisplayDialog(
+    display: DisplaySettings,
+    onChange: (DisplayOption, Boolean) -> Unit,
+    onChoose: (DisplayChoice, ChoiceValue) -> Unit,
+    onDismiss: () -> Unit,
+) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier
@@ -1139,6 +1154,14 @@ private fun DisplayDialog(display: DisplaySettings, onChange: (DisplayOption, Bo
                             .padding(horizontal = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        for (choice in DisplayChoice.entries) {
+                            ChoiceOption(
+                                title = stringResource(choice.title),
+                                values = choice.options,
+                                selected = display[choice],
+                                onSelect = { if (it != display[choice]) onChoose(choice, it) },
+                            )
+                        }
                         for (option in DisplayOption.entries) {
                             SwitchOption(
                                 checked = display[option],
@@ -1153,6 +1176,50 @@ private fun DisplayDialog(display: DisplaySettings, onChange: (DisplayOption, Bo
                         horizontalArrangement = Arrangement.End,
                     ) {
                         TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One choice of several values, in the same box as [SwitchOption]: its title, then the values
+ * side by side (wrapping to a next line when they do not fit), each a radio button with its name.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceOption(
+    title: String,
+    values: List<ChoiceValue>,
+    selected: ChoiceValue,
+    onSelect: (ChoiceValue) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = scheme.surface,
+        border = BorderStroke(1.dp, scheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (value in values) {
+                    Row(
+                        Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) })
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Lined up with the title; the row keeps the height of a touch target.
+                        RadioButton(
+                            selected = value == selected,
+                            onClick = null,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 12.dp, end = 8.dp),
+                        )
+                        Text(stringResource(value.label), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }

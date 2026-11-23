@@ -9,12 +9,19 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_ORIGINAL, false)
         set(value) = sp.edit().putBoolean(KEY_ORIGINAL, value).apply()
 
-    /** The switches under More → Display; a switch the user never changed has its default. */
+    /** The switches and choices under More → Display; one the user never changed has its default. */
     val display: DisplaySettings
-        get() = DisplaySettings.read { key -> if (sp.contains(key)) sp.getBoolean(key, false) else null }
+        get() = DisplaySettings.read(
+            flag = { key -> if (sp.contains(key)) sp.getBoolean(key, false) else null },
+            text = { key -> sp.getString(key, null) },
+        )
 
     fun setDisplay(option: DisplayOption, on: Boolean) {
         sp.edit().putBoolean(option.key, on).apply()
+    }
+
+    fun setDisplay(choice: DisplayChoice, value: ChoiceValue) {
+        sp.edit().putString(choice.key, value.code).apply()
     }
 
     /** The language of the app's own texts; English until the user picks another, also on a phone set to Dutch. */

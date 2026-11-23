@@ -157,9 +157,13 @@
     <string name="language_dutch">Nederlands</string>
 
     <string name="display">Weergave</string>
-    <string name="display_row_hint">Wat de eigen schermen van de app tonen</string>
+    <string name="display_row_hint">Thema, en wat de eigen schermen van de app tonen</string>
     <string name="display_title">Weergave</string>
     <string name="display_hint">Geldt voor de eigen schermen van de app. De pagina\'s van BGA blijven zoals ze zijn.</string>
+    <string name="display_theme">Thema</string>
+    <string name="display_theme_system">Standaard van het systeem</string>
+    <string name="display_theme_light">Licht</string>
+    <string name="display_theme_dark">Donker</string>
     <string name="display_table_players">Spelers tonen bij tafels</string>
     <string name="display_table_players_hint">De avatars en namen onder elke tafel op Mijn tafels</string>
 

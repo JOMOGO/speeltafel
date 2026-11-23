@@ -159,9 +159,13 @@
     <string name="language_dutch">Nederlands</string>
 
     <string name="display">Display</string>
-    <string name="display_row_hint">What the app\'s own screens show</string>
+    <string name="display_row_hint">Theme, and what the app\'s own screens show</string>
     <string name="display_title">Display</string>
     <string name="display_hint">Applies to the app\'s own screens. BGA\'s pages stay as they are.</string>
+    <string name="display_theme">Theme</string>
+    <string name="display_theme_system">System default</string>
+    <string name="display_theme_light">Light</string>
+    <string name="display_theme_dark">Dark</string>
     <string name="display_table_players">Show players on table cards</string>
     <string name="display_table_players_hint">The avatars and names under each table on My tables</string>
 
