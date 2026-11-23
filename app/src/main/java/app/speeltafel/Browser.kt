@@ -406,7 +406,8 @@ class Browser(
                         TAG,
                         "tables: ready=${read.ready} data=${read.data} sections=${read.sections} " +
                             "cards=${read.cards} parsed=${read.tables.size} " +
-                            "missing=${read.missing} extra=${read.extra}",
+                            "missing=${read.missing} extra=${read.extra} " +
+                            "scrolls=${read.scrolls}",
                     )
                 }
                 if (read.ready) {

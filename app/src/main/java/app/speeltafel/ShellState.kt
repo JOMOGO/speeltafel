@@ -439,6 +439,8 @@ data class TableRead(
     /** Tables in that data without a card, and cards for tables not in it; -1 without the data. */
     val missing: Int = -1,
     val extra: Int = -1,
+    /** How often the bridge has scrolled the page over to have the site draw its cards. */
+    val scrolls: Int = -1,
 ) {
     companion object {
         /** Null when the bridge read no tables page at all. */
@@ -452,6 +454,7 @@ data class TableRead(
                 data = d.optInt("data", -1),
                 missing = d.optInt("missing", -1),
                 extra = d.optInt("extra", -1),
+                scrolls = d.optInt("scrolls", -1),
             )
         }
     }

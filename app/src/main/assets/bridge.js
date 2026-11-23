@@ -36,6 +36,9 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     tablesSince: 0,       // since when they have
     tablesLatched: false, // this page has shown its real list once (see tablesReady)
     tablesContent: '',    // the cards as last read, to tell when the page has filled them in
+    tablesScrolls: 0,     // passes over the tables page to have it draw its cards (see scrollTablesIntoView)
+    tablesScrolling: false, // a pass is under way
+    tablesScrolledAt: 0,  // when the last pass ended
     lastSig: '',
     lastGames: '',
     lastToasts: '[]',
@@ -651,6 +654,8 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
       data: data,
       missing: data < 0 ? -1 : dataIds.filter((id) => !byId.has(String(id))).length,
       extra: data < 0 ? -1 : Array.from(byId.keys()).filter((id) => dataIds.indexOf(id) < 0).length,
+      // Passes over the page to have the site draw its cards (see scrollTablesIntoView).
+      scrolls: state.tablesScrolls,
       tables: Array.from(byId.values()),
     };
   }
@@ -704,14 +709,72 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
     const content = JSON.stringify(t.tables);
     const steady = content === state.tablesContent;
     state.tablesContent = content;
+    // Tables in the data without a card while the page has not yet been passed over in full (see
+    // scrollTablesIntoView): the site has not drawn them yet, and a list taken now would miss them.
+    const undrawn = t.data > 0 && t.missing > 0 &&
+      (state.tablesScrolling || state.tablesScrolls < TABLES_SCROLL_PASSES);
     let ready;
-    if (parsed > 0 && t.data > 0 && t.missing === 0 && (steady || state.tablesLatched)) ready = true;
+    if (undrawn) ready = false;
+    else if (parsed > 0 && t.data > 0 && t.missing === 0 && (steady || state.tablesLatched)) ready = true;
     else if (parsed === 0 && t.data === 0 && t.sections > 0 && document.readyState === 'complete') ready = true;
     else if (parsed === 0 && t.data > 0 && !state.tablesLatched) ready = false;
     else if (parsed > 0 && state.tablesLatched) ready = true;
     else ready = settled;
     if (ready) state.tablesLatched = true;
     return ready;
+  }
+
+  /** How many times the tables page is passed over, at most, while it still lacks cards. */
+  const TABLES_SCROLL_PASSES = 2;
+  /** How long the page stays at each step of a pass, so the site sees the part come into view. */
+  const TABLES_SCROLL_STEP_MS = 150;
+  /** How long after a pass the next one may start, for cards the site draws late. */
+  const TABLES_SCROLL_GAP_MS = 1500;
+
+  /**
+   * The site draws a table card only once its place on the page has come into view (seen on a
+   * low screen, a phone turned sideways: with only the first section in view, the cards of the
+   * sections below were not drawn, also not after ten seconds). The page lies under the app's own
+   * screens, so nobody scrolls it there. While the page's own data lists tables that have no
+   * card, the page is scrolled down a screen at a time, staying a moment at each step, and then
+   * back to where it was. Nothing is pressed; it is what a visitor scrolling the page does. At
+   * most TABLES_SCROLL_PASSES passes per page, not in the original view (the page is the user's
+   * then), and only once the page has loaded. Counts and positions only.
+   */
+  function scrollTablesIntoView(t) {
+    if (!t || state.original || state.tablesScrolling) return;
+    if (!(t.data > 0 && t.missing > 0)) return;
+    if (state.tablesScrolls >= TABLES_SCROLL_PASSES || document.readyState !== 'complete') return;
+    if (state.tablesScrolls > 0 && Date.now() - state.tablesScrolledAt < TABLES_SCROLL_GAP_MS) return;
+    const scroller = document.scrollingElement || root;
+    const from = window.scrollY;
+    const page = location.href;
+    state.tablesScrolling = true;
+    let y = 0;
+    const step = () => {
+      // Left the page, or the user asked for the page as it is: stop where it is.
+      if (location.href !== page || state.original) {
+        state.tablesScrolling = false;
+        return;
+      }
+      const bottom = Math.max(0, scroller.scrollHeight - window.innerHeight);
+      // Every table has its card now (the site keeps a drawn card when it scrolls out of view
+      // again, seen on the emulator): the rest of the pass is not needed.
+      const now = attempt(readTables);
+      if (y > bottom || (now && now.missing === 0)) {
+        window.scrollTo(0, from);
+        window.dispatchEvent(new Event('scroll'));
+        state.tablesScrolls++;
+        state.tablesScrolledAt = Date.now();
+        state.tablesScrolling = false;
+        return;
+      }
+      window.scrollTo(0, y);
+      window.dispatchEvent(new Event('scroll'));
+      y += Math.max(100, Math.round(window.innerHeight * 0.8));
+      setTimeout(step, TABLES_SCROLL_STEP_MS);
+    };
+    step();
   }
 
   // ---- the games catalogue (lobby page) --------------------------------------
@@ -1493,12 +1556,14 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
       // Sent also while not ready, for the counts; the shell takes the list only once it is.
       if (tables) {
         tables.ready = !!attempt(() => tablesReady(tables));
+        attempt(() => scrollTablesIntoView(tables));
       } else {
         // Off the tables page (the site may change pages without loading a new document): a
         // return to it starts over.
         state.tablesCounts = '';
         state.tablesContent = '';
         state.tablesLatched = false;
+        state.tablesScrolls = 0;
       }
       const tablesJson = JSON.stringify(tables);
       if (tablesJson !== state.lastTables) {
@@ -1649,6 +1714,7 @@ function speeltafelBridge(SPT_CSS, SPT_BOOT) {
       missing: t.missing,
       extra: t.extra,
       latched: state.tablesLatched,
+      scrolls: state.tablesScrolls,
       parsed: t.tables.length,
       withGameName: t.tables.filter((x) => x.game !== '').length,
       withPlayers: t.tables.filter((x) => x.players.length > 0).length,
