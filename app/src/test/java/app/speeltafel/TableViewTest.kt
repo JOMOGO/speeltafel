@@ -8,8 +8,8 @@ import org.junit.Test
 
 /**
  * Which part of a table the page shows (board, player panels, log column), as the bridge reports
- * it, what a tap on the avatars, Chat or Log asks for (one open at a time in the desktop layout,
- * plain toggles in the phone layout), and what back does.
+ * it, what a tap on the avatars, Chat or Log asks for (one open at a time, in the desktop layout
+ * and in the phone layout), and what back does.
  */
 class TableViewTest {
     private val players = """[{"id":"1","name":"a"},{"id":"2","name":"b"}]"""
@@ -92,18 +92,30 @@ class TableViewTest {
     }
 
     @Test
-    fun thePhoneLayoutKeepsPlainToggles() {
+    fun oneOpenAtATimeInThePhoneLayout() {
         val chatOpen = """{"chat":true,"chatOpen":true,"log":true,"logMode":"window","logOpen":false}"""
         val logOpen = """{"chat":true,"chatOpen":false,"log":true,"logMode":"window","logOpen":true}"""
-        // Nothing else is closed or shown on the way, as before.
-        assertEquals(listOf(TableStep.OpenChat), game("mobile", "panels", phoneChat).stepsForChat())
-        assertEquals(listOf(TableStep.OpenChat), game("mobile", "board", logOpen).stepsForChat())
-        assertEquals(listOf(TableStep.OpenLog), game("mobile", "panels", phoneChat).stepsForLog())
-        assertEquals(listOf(TableStep.OpenLog), game("mobile", "board", chatOpen).stepsForLog())
-        assertEquals(listOf(TableStep.ShowPanels), game("mobile", "board", chatOpen).stepsForPanels())
-        assertEquals(listOf(TableStep.ShowPanels), game("mobile", "board", logOpen).stepsForPanels())
+        // Chat and log are both windows of the site; whatever else is open is closed first.
+        assertEquals(listOf(TableStep.ShowBoard, TableStep.OpenChat), game("mobile", "panels", phoneChat).stepsForChat())
+        assertEquals(listOf(TableStep.CloseLog, TableStep.OpenChat), game("mobile", "board", logOpen).stepsForChat())
+        assertEquals(listOf(TableStep.ShowBoard, TableStep.OpenLog), game("mobile", "panels", phoneChat).stepsForLog())
+        assertEquals(listOf(TableStep.CloseChat, TableStep.OpenLog), game("mobile", "board", chatOpen).stepsForLog())
+        assertEquals(listOf(TableStep.CloseChat, TableStep.ShowPanels), game("mobile", "board", chatOpen).stepsForPanels())
+        assertEquals(listOf(TableStep.CloseLog, TableStep.ShowPanels), game("mobile", "board", logOpen).stepsForPanels())
+        // From the board with nothing open, only that one opens; an open one only closes.
+        assertEquals(listOf(TableStep.OpenChat), game("mobile", "board", phoneChat).stepsForChat())
+        assertEquals(listOf(TableStep.OpenLog), game("mobile", "board", phoneChat).stepsForLog())
         assertEquals(listOf(TableStep.CloseChat), game("mobile", "board", chatOpen).stepsForChat())
         assertEquals(listOf(TableStep.CloseLog), game("mobile", "board", logOpen).stepsForLog())
+    }
+
+    @Test
+    fun backClosesTheChatOverThePanelsInThePhoneLayoutBeforeThePanels() {
+        // Should the site still show the chat over the panels (opened inside the page), back
+        // closes the chat first, then shows the board.
+        val chatOpen = """{"chat":true,"chatOpen":true,"log":true,"logMode":"window","logOpen":false}"""
+        assertEquals(TableBack.CloseChat, game("mobile", "panels", chatOpen).backStep())
+        assertEquals(TableBack.ShowBoard, game("mobile", "panels", phoneChat).backStep())
     }
 
     @Test

@@ -13,7 +13,8 @@ $env:JAVA_HOME = "$env:ProgramFiles\Android\Android Studio\jbr"
 
 - De app staat daarna in `app\build\outputs\apk\debug\app-debug.apk`; de pakketnaam is `app.speeltafel`.
 - Een tweede, lege kopie voor het testen van het eerste gebruik: voeg `-PappIdSuffix=.fresh` toe.
-- De teksten in de app en de documentatie zijn Nederlands; code en commentaar in de code zijn Engels.
+- De app is tweetalig: Engels is de standaard, Nederlands is te kiezen onder Meer. Elke tekst komt in beide talen, met dezelfde sleutel (`res/values/strings.xml` en `res/values-nl/strings.xml`).
+- De documentatie is Nederlands; code en commentaar in de code zijn Engels.
 
 ## Wat de app wel en niet mag doen met BGA
 
